@@ -104,6 +104,8 @@ Annual conversion uses ILOSTAT USD earnings matched by country, survey and year;
 
 After successful labour and market updates, the scheduler recalculates conversions against the newly published market snapshot without downloading labour data again. Benchmark version, generation, base date and source-page SHA-256 remain traceable.
 
+The comparison chart uses both colour and line patterns. Select a country in the legend or focus its button and press Enter to highlight one series. Select it again to restore all lines.
+
 The labour page supports searchable country checkboxes and separate survey choices. Local-currency earnings compare trends rebased to 100 per country; currency-category and SVU reference units compare amounts on a shared scale. Use `reports/index.html` as the stable local home page; successful publication updates it while dated generations remain historical snapshots.
 
 The multi-country view uses one main chart with one line per country. The comparison-basis selector switches between normalized original-currency trends, currency-category reference units and SVU reference units. Single-country charts and records are collapsed by default under Single-country details.
