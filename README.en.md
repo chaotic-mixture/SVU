@@ -21,9 +21,12 @@ Python 3.11 and 3.12 are supported. Run these commands from the project root:
 python -m pip install --require-hashes -r requirements.lock
 python -m pytest tests -q
 python -m scripts.demo --output reports/demo
+python -m scripts.demo --gallery --output reports/demo-gallery
 ```
 
 Open `reports/demo/demo.html`; the machine-readable result is `reports/demo/demo.json`. Inputs come from a synthetic fixture explicitly marked `SIMULATED` and must not be treated as market evidence. Tests cover mathematics, invalid inputs, missing-date insertion, ECB cross rates, loading into a fresh directory, and public export. Tests requiring the private historical database are skipped when it is absent.
+
+Open `reports/demo-gallery/svu_daily.html` to try the dashboard, all four domain views and the multi-country labour page offline. Prices, earnings and hours in this gallery are **simulated**. Charts open in English. Select **ZH** for Chinese or **EN** to switch back. The browser remembers the choice when storage is available. On a phone, select **Show chart controls** to change filters or dates.
 
 ## Official data and charts
 
@@ -39,9 +42,15 @@ Once the server is running, open `http://127.0.0.1:8000`. It automatically refre
 
 Pages are generated under `reports/generations/` from a single database snapshot. Once every output succeeds, `reports/current.json` is updated atomically. A failed refresh preserves the previous complete publication. Resolve source revisions, empty responses, missing basket members, and output failures before claiming complete reproduction.
 
-Run `python -m scripts.check_sources --all` to test access to historical samples from configured sources. This does not prove that every series is current. The latest published v0.4 complete window ends on **2026-09-18**. The 2026-11-02 refresh inserted 434 asset observations, but both LBMA endpoints returned HTTP 403, so the complete market publication was retained. Partial asset updates do not extend the published complete basket. LBMA historical tables now require portal access with the relevant licence; see [source limitations](docs/REPRODUCIBILITY.md#current-source-access-limitations-2026-11-02).
+### Read the refresh status
 
-Use the **EN / ZH** button in the top-right corner of a chart to switch between English and Chinese. On Windows, `scripts\start_site.bat` starts the server and prefers the project's `.venv` environment. Scheduling uses Python only and does not depend on AI. Closing a browser tab does not stop the server; press **Ctrl+C** in the server terminal. Shutdown cancels future scheduled work and waits for an active refresh to finish. Schedules missed while the server was off are not automatically retried; run the refresh command manually when needed. A source-only installation must complete the initial download and database rebuild before serving official-data charts.
+Open `reports/index.html` or the local server home page. The status panel shows the published basket cutoff, rows added locally and any failed series. A partial refresh can offer an **unpublished preview** when a complete publication already exists and validation succeeds. Domain pages and earnings conversions keep using the published snapshot.
+
+The 2026-12-25 refresh (UTC+8) added 2,978 market observations. Both LBMA gold PM and silver requests returned HTTP 403. The published 37-member basket still ends on **2026-09-18**. In the preview, the last date with all 37 quotes is **2026-09-28** and individual series reach **2026-12-24**. Both BLS monthly series reach November 2026. See [source access limitations](docs/REPRODUCIBILITY.md#current-source-access-limitations-2026-12-25).
+
+Run `python -m scripts.check_sources --all` to test access to historical samples. Check each series’ actual observation date to assess freshness.
+
+On Windows, `scripts\start_site.bat` starts the server and prefers the project's `.venv` environment. Scheduling uses Python only and does not depend on AI. Closing a browser tab does not stop the server; press **Ctrl+C** in the server terminal. Shutdown cancels future scheduled work and waits for an active refresh to finish. Schedules missed while the server was off are not automatically retried; run the refresh command manually when needed. A source-only installation must complete the initial download and database rebuild before serving official-data charts.
 
 See the [reproduction guide](docs/REPRODUCIBILITY.md) for complete steps, failure behavior, and limitations. Passing mathematical tests does not establish current provider availability or economic validity.
 
@@ -73,7 +82,9 @@ Current calculations use **v0.4 (37 members)**, excluding the discontinued BGN s
 
 Run `python -m scripts.refresh_labor`, then open `reports/labor.html` or `/labor.html` on the local server. No market database or API key is required. The page supports Chinese and English.
 
-- **ILOSTAT annual data**: mean hourly and monthly employee earnings in local currency, and mean weekly hours actually worked per employee. Select a country/territory, indicator and survey. Surveys are never spliced; local-currency amounts are not ranked across countries. The 2026-11-02 snapshot covers 203 countries and territories with at least one indicator, not necessarily all indicators or recent observations.
+If only labour data are available, the server opens the labour page and shows original-currency trends. Refresh labour after publishing the first complete market snapshot to enable both reference units.
+
+- **ILOSTAT annual data**: mean hourly and monthly employee earnings in local currency, and mean weekly hours actually worked per employee. Select a country/territory, indicator and survey. Surveys are never spliced; local-currency amounts are not ranked across countries. The 2026-12-25 snapshot covers 203 countries and territories with at least one indicator, not necessarily all indicators or recent observations.
 - **US BLS monthly tracker**: CES0500000003 (gross nominal USD/hour) and CES0500000002 (paid hours/week), all employees in the private nonfarm sector, seasonally adjusted. Fetches the latest ten calendar years and preserves preliminary flags. Paid hours are not hours actually worked.
 
 The existing server scheduler refreshes this page before asset data without AI. Start it with `python -m scripts.serve_reports`; the default check is daily at 20:00 local time, configurable using `--refresh-time HH:MM`. Scheduling stops with the server, not the browser tab. Startup does not catch up missed checks; run the refresh command above for the initial page.

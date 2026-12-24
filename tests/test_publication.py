@@ -86,3 +86,31 @@ def test_entry_write_failure_does_not_invalidate_committed_generation(tmp_path,m
     assert (current/'svu_daily.html').read_text()=='complete'
     assert not (current/'failed.json').exists()
     assert result[-1]['status']=='failed' and result[-1]['publication_complete'] is True
+
+
+def test_report_json_is_inert_and_legacy_formats_are_readable():
+    from validation.report_html import read_payload, render_html
+    payload = {'message': '</script><b>test</b>', 'caption': 'const DATA = 23'}
+    for marker in ['const DATA = ', 'const DATA=']:
+        page = render_html('<script>' + marker + '__PAYLOAD__;</script>', payload)
+        assert page.count('</script>') == 1
+        assert read_payload(page) == payload
+    with pytest.raises(ValueError):
+        read_payload('<main>No data</main>')
+    with pytest.raises(ValueError):
+        render_html('__PAYLOAD__', {'number': float('nan')})
+
+
+def test_atomic_report_write_preserves_prior_file_on_error(tmp_path, monkeypatch):
+    from scripts.publication import atomic_text
+    path = tmp_path / 'daily_refresh_latest.json'
+    path.write_text('old')
+
+    def fail(*args):
+        raise OSError('locked')
+
+    monkeypatch.setattr('scripts.publication.os.replace', fail)
+    with pytest.raises(OSError):
+        atomic_text(path, 'new')
+    assert path.read_text() == 'old'
+    assert list(tmp_path.iterdir()) == [path]

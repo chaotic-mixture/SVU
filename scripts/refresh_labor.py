@@ -3,13 +3,12 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import math
-import os
 from pathlib import Path
-import uuid
 import requests
-from scripts.publication import operation_lock
+from scripts.publication import atomic_text, current_directory, entry_matches, operation_lock
 from scripts.labor_ilo import fetch_ilo
 from scripts.labor_benchmarks import attach_conversions, load_benchmarks
+from validation.report_html import read_payload, render_html
 
 ROOT = Path(__file__).resolve().parents[1]
 URL = "https://api.bls.gov/publicAPI/v1/timeseries/data/"
@@ -49,24 +48,25 @@ def parse_response(payload):
     return result
 
 
-def write_page(root, data):
-    reports = root / 'reports'
-    from scripts.publication import current_directory
-    try:
-        data['navigation_generation'] = current_directory(reports).name
-    except (OSError, ValueError, KeyError):
-        data['navigation_generation'] = None
+def render_page(root, data):
     html = (root / "validation/labor.html").read_text(encoding="utf-8")
     for token, name in [('__ANNUAL_SCRIPT__', 'labor_annual.js'), ('__BENCHMARK_SCRIPT__', 'labor_benchmarks.js'),
                         ('__MONTHLY_SCRIPT__', 'labor_monthly.js'), ('__CONTROLS_SCRIPT__', 'labor_controls.js'), ('__COMPARE_SCRIPT__', 'labor_compare.js')]:
         html = html.replace(token, (root / 'validation' / name).read_text(encoding='utf-8'))
-    html = html.replace('__PAYLOAD__', json.dumps(data, ensure_ascii=False, allow_nan=False).replace('<', '\\u003c'))
-    temp = reports / ('.labor-' + uuid.uuid4().hex + '.tmp')
+    return render_html(html, data)
+
+
+def write_page(root, data):
+    reports = root / 'reports'
     try:
-        temp.write_text(html, encoding='utf-8')
-        os.replace(temp, reports / 'labor.html')
-    finally:
-        temp.unlink(missing_ok=True)
+        current = current_directory(reports)
+        data['navigation_generation'] = current.name
+        data['stable_navigation'] = (entry_matches(reports / 'index.html', current)
+                                     and (reports / 'views' / current.name / 'currency.html').is_file())
+    except (OSError, ValueError, KeyError):
+        data['navigation_generation'] = None
+        data['stable_navigation'] = False
+    atomic_text(reports / 'labor.html', render_page(root, data))
 
 
 def rebuild_benchmarks(root=ROOT):
@@ -74,7 +74,7 @@ def rebuild_benchmarks(root=ROOT):
     root = Path(root)
     with operation_lock(root / 'reports/.labor.lock'):
         page = (root / 'reports/labor.html').read_text(encoding='utf-8')
-        data = json.JSONDecoder().raw_decode(page.split('const DATA=', 1)[1])[0]
+        data = read_payload(page)
         attach_conversions(data, load_benchmarks(root))
         write_page(root, data)
 

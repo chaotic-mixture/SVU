@@ -10,6 +10,8 @@ import pandas as pd
 import sqlite3
 import yaml
 
+from validation.report_html import render_html
+
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "validation" / "dashboard_daily.html"
 
@@ -155,13 +157,11 @@ def coverage(panel: pd.DataFrame) -> dict:
     return rows
 
 
-def main(output_dir=None, db_path=None, panel_data=None) -> None:
-    panel, groups, control = panel_data if panel_data is not None else load_panel(db_path)
+def build_payload(panel, groups, control):
+    """Use the same membership, validation and actual dates for every market view."""
     values = panel.to_numpy(dtype=float)
     if np.isinf(values).any() or (values <= 0).any():
         raise ValueError("chart prices must be finite and positive where present")
-    reports = Path(output_dir) if output_dir is not None else ROOT / "reports"
-    reports.mkdir(parents=True, exist_ok=True)
     cols = [c for c in panel.columns if panel[c].notna().any()]
     missing = sorted(set(sum(groups.values(), [])) - set(cols))
     if missing:
@@ -179,7 +179,8 @@ def main(output_dir=None, db_path=None, panel_data=None) -> None:
                 kinds[asset] = group
     if "NASDAQ" in cols:
         kinds["NASDAQ"] = "equity_index"
-    payload = {
+    return {
+        **({'source_kind': 'SIMULATED'} if panel.attrs.get('source_kind') == 'SIMULATED' else {}),
         "basket_revision": panel.attrs.get("basket_revision"),
         "dates": [x.strftime("%Y-%m-%d") for x in panel.index],
         "prices": {col: series_values(panel[col]) for col in cols},
@@ -202,22 +203,27 @@ def main(output_dir=None, db_path=None, panel_data=None) -> None:
         "no_fill_missing_as_today": True,
         "official_conclusions_from": "complete_basket_only",
     }
-    page = TEMPLATE.read_text(encoding="utf-8").replace(
-        "__PAYLOAD__", json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False).replace("<", "\\u003c")
-    )
+
+
+def main(output_dir=None, db_path=None, panel_data=None) -> None:
+    payload = build_payload(*(panel_data if panel_data is not None else load_panel(db_path)))
+    reports = Path(output_dir) if output_dir is not None else ROOT / "reports"
+    reports.mkdir(parents=True, exist_ok=True)
+    page = render_html(TEMPLATE.read_text(encoding="utf-8"), payload)
     out = reports / "svu_v03_dashboard.html"
     daily = reports / "svu_daily.html"
     out.write_text(page, encoding="utf-8")
     daily.write_text(page, encoding="utf-8")
     result = {
+        **({'source_kind': 'SIMULATED'} if payload.get('source_kind') == 'SIMULATED' else {}),
         "experiment": "SVU-BL-039",
         "status": "incomplete_basket_long_chart",
         "file": str(daily),
         "legacy_file": str(out),
         "build": "041",
-        "series_count": len(kinds),
-        "official_n": len(official),
-        "control_n": len(control_assets),
+        "series_count": len(payload["kinds"]),
+        "official_n": len(payload["official_assets"]),
+        "control_n": len(payload["control_assets"]),
         "union_earliest": payload["earliest"],
         "union_latest": payload["latest"],
         "union_days": len(payload["dates"]),
@@ -230,15 +236,15 @@ def main(output_dir=None, db_path=None, panel_data=None) -> None:
     (reports / "baseline_bl039.md").write_text(
         "\n".join(
             [
-                "# SVU-BL-039 不完整篮子长图",
+                "# SVU-BL-039 Daily research dashboard" + (" (SIMULATED)" if payload.get('source_kind') == 'SIMULATED' else ""),
                 "",
-                "> 默认按并集/在场重标绘图。正式结论仍只使用篮子齐全窗口。不填充缺失日。",
+                "> The long chart uses available observations. The official window requires every member on each date. No missing quotes are filled.",
                 "",
-                f"- 并集：`{payload['earliest']}` 至 `{payload['latest']}`（L1）",
-                f"- 正式齐全窗口：`{payload['complete_start']}` 至 `{payload['complete_end']}`（L1）",
-                f"- 正式篮子 {len(official)} 个；长历史对照篮 {len(control_assets)} 个（无道指/标普/纳指100）",
+                f"- All series span `{payload['earliest']}` to `{payload['latest']}`.",
+                f"- The complete basket spans `{payload['complete_start']}` to `{payload['complete_end']}`.",
+                f"- The fixed basket contains {result['official_n']} assets and the long-history control contains {result['control_n']}.",
                 "",
-                "页面：`reports/svu_daily.html`",
+                "Open `svu_daily.html` in the same directory.",
                 "",
             ]
         ),

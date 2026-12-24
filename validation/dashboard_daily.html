@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>SVU v0.3 Daily Research Dashboard</title>
+<title>SVU Daily Research Dashboard</title>
 <style>
 :root{--bg:#0b1220;--panel:#111c2f;--line:#2a3a53;--text:#e5edf7;--muted:#8fa3bd;--cyan:#41d9ff}
 *{box-sizing:border-box}
@@ -14,6 +14,12 @@ main{max-width:1440px;margin:auto;padding:24px}
 .small{font-size:12px}
 h1{margin:4px 0;font-size:26px}
 .warning{margin:18px 0;padding:12px;border:1px solid #9a6b1e;background:#2b1d08;border-radius:8px;color:#ffd992}
+.freshness{margin:16px 0;padding:12px 16px;border-left:3px solid var(--cyan);background:var(--panel);overflow-wrap:anywhere}
+.freshness strong{color:var(--cyan)}
+.freshness[data-state="partial_failed"]{border-color:#ffd992}
+.freshness[data-state="partial_failed"] .outcome{color:#ffd992}
+.freshness .outcome{margin-top:4px}
+.freshness a{display:inline-block;margin-top:6px;color:var(--cyan);font-weight:600}
 .layout{display:grid;grid-template-columns:320px 1fr;gap:16px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
 .controls{height:max-content;position:sticky;top:14px;max-height:calc(100vh - 28px);overflow:auto}
@@ -39,21 +45,31 @@ input[type=range]{width:100%;padding:0}
 .range{display:grid;gap:8px}
 .foot{margin-top:16px;color:var(--muted);font-size:12px}
 .domain-link{display:inline-block;margin-top:8px;color:var(--cyan);text-decoration:none}.domain-link:hover{text-decoration:underline}
-@media(max-width:800px){main{padding:12px}.layout{grid-template-columns:1fr}.controls{position:static;max-height:none}}
+@media(max-width:800px){
+  main{padding:12px}.layout{grid-template-columns:1fr}.controls{position:static;max-height:none}
+  .top{gap:8px}.top h1{font-size:22px}.top [data-i18n="candidate"],.top .domain-link,.top [data-i18n="eyebrow"]{display:none}
+  .warning{margin:10px 0;font-size:13px}.freshness{padding:10px;margin:10px 0}
+  #language{min-height:36px;min-width:40px}
+}
 .module-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}.module-nav a{color:var(--text);background:#17253b;border:1px solid var(--line);border-radius:6px;padding:8px 12px;text-decoration:none}.module-nav a:last-child{border-color:var(--cyan);color:var(--cyan)}</style>
+<script>
+const DATA = __PAYLOAD__;
+__REPORT_UI__
+</script>
 </head>
 <body>
 <p id="basketRevision" style="margin:12px 24px;color:#94a3b8;font-size:13px"></p>
 <main><nav class="module-nav"><a href="svu_daily.html" data-i18n="navHome"></a><a href="domains/currency.html" data-i18n="navCurrency"></a><a href="domains/energy.html" data-i18n="navEnergy"></a><a href="domains/monetary_hedge.html" data-i18n="navHedge"></a><a href="domains/equity_index.html" data-i18n="navEquity"></a><a href="../../labor.html" data-i18n="laborLink"></a></nav>
 <div class="top">
   <div>
-    <div class="muted" data-i18n="eyebrow">SVU 研究 / 日级 · 画法 041</div>
-    <h1 data-i18n="title">跨资产相对 SVU 日级趋势</h1>
-    <div class="muted"><span data-i18n="union">全部序列并集：</span><b id="dataEarliest"></b> <span data-i18n="to">至</span> <b id="dataLatest"></b> · <span data-i18n="selection">勾选只控制显示，ICATI 用合格货币全量加核心资产</span></div>
-    <a class="domain-link" href="domains/currency.html" data-i18n="domainLink">打开：货币领域相对视图 →</a>
+    <div class="muted" data-i18n="eyebrow">SVU Research</div>
+    <h1 data-i18n="title">Loading dashboard…</h1>
+    <div class="muted"><span data-i18n="union"></span> <b id="dataEarliest"></b> <span data-i18n="to"></span> <b id="dataLatest"></b> · <span data-i18n="selection"></span></div>
+    <a class="domain-link" href="domains/currency.html" data-i18n="domainLink"></a>
   </div>
-  <div class="muted"><span data-i18n="candidate">v0.3 研究候选 · 只读</span> <button id="language" type="button" aria-label="Switch language">EN</button></div>
+  <div class="muted"><span data-i18n="candidate"></span> <button id="language" type="button" aria-label="Switch to Chinese">ZH</button></div>
 </div>
+<section id="refreshStatus" class="freshness" aria-live="polite"></section>
 <div class="warning" data-i18n="warning">研究工具，不是生产指数。长图用链式日收益：只对昨今都在场的资产计回报，新资产进入不把指数拉回 100，缺测不补。正式结论只看「正式窗口」。</div>
 <div class="layout">
 <aside class="panel controls">
@@ -100,11 +116,71 @@ input[type=range]{width:100%;padding:0}
 <div class="foot" data-i18n="foot">正式窗口只使用篮子齐全的共同报价日；长图使用相邻两日均在场资产的链式收益。窗口改变时从开始日重算。没有报价的日期不补值。</div>
 </main>
 <script>
-const DATA = __PAYLOAD__;
-const I18N = {zh:{navHome:"主页",navCurrency:"货币",navEnergy:"能源",navHedge:"黄金 / 白银",navEquity:"股票指数",laborLink:"劳动与收入",eyebrow:"SVU 研究 / 日级 · 画法 041",title:"跨资产相对 SVU 日级趋势",union:"全部序列并集：",to:"至",selection:"勾选只控制显示，ICATI 用合格货币全量加核心资产",domainLink:"打开：货币领域相对视图 →",candidate:"v0.3 研究候选 · 只读",warning:"研究工具，不是生产指数。长图用链式日收益：只对昨今都在场的资产计回报，新资产进入不把指数拉回 100，缺测不补。正式结论只看「正式窗口」。",window:"计算窗口",rules:"绘图规则",longMode:"长图 · 在场重标（非正式）",officialMode:"正式窗口 · 篮子齐全",controlMode:"长历史对照篮 · 无道指/标普",start:"开始计算",end:"停止计算",year1:"近 1 年",year3:"近 3 年",year5:"近 5 年",allHistory:"所选全部历史",display:"显示",selectAll:"全选",clear:"清空",reset:"恢复默认",currencies:"全部货币",assets:"全部资产",foot:"正式窗口只使用篮子齐全的共同报价日；长图使用相邻两日均在场资产的链式收益。窗口改变时从开始日重算。没有报价的日期不补值。",axis:"显示可拉区间：",official:"正式齐全窗口",present:"在场",days:"日",empty:"所选窗口没有共同报价日",recalculate:"起重新计算",missing:"缺测不补"},en:{navHome:"Home",navCurrency:"Currencies",navEnergy:"Energy",navHedge:"Gold / silver",navEquity:"Equity indices",laborLink:"Labour and earnings",eyebrow:"SVU Research / Daily · Build 041",title:"Cross-asset relative SVU daily trends",union:"All-series union:",to:"to",selection:"Selections control display only; ICATI uses eligible currencies and core assets.",domainLink:"Open: currency relative view →",candidate:"v0.3 research candidate · read-only",warning:"Research tool, not a production index. The long chart chains daily returns only for assets present on both dates; entering assets do not reset the index to 100 and missing data are not filled. Formal conclusions use the official window only.",window:"Calculation window",rules:"Plot rules",longMode:"Long chart · present-asset rebasing (non-formal)",officialMode:"Official window · complete basket",controlMode:"Long-history control basket · excluding DJIA/S&P",start:"Start",end:"End",year1:"Last 1 year",year3:"Last 3 years",year5:"Last 5 years",allHistory:"All selected history",display:"Display",selectAll:"Select all",clear:"Clear",reset:"Reset defaults",currencies:"All currencies",assets:"All assets",foot:"The official window uses common quoted dates with a complete basket. The long chart chains returns of assets present on adjacent dates. Changing the window rebases at its start. Missing dates are not filled.",axis:"Selectable range:",official:"official complete window",present:"present",days:"days",empty:"No common quoted dates in the selected window",recalculate:"recalculated from",missing:"missing data not filled"}};
-let language = localStorage.getItem("svu-language") === "en" ? "en" : "zh";
-function t(key){return I18N[language][key] || key}
-function applyLanguage(){document.getElementById('basketRevision').textContent=DATA.basket_revision ? (language==='en' ? 'Basket v0.4 · BGN removed · History recalculated independently; not spliced to v0.3. Actual common dates only; no forward fill or real-time claim.' : '篮子 v0.4 · 已移除 BGN · 历史独立重算，不与 v0.3 拼接。仅使用真实共同日期，不补值、不代表实时行情。') : '';document.documentElement.lang=language === "en" ? "en" : "zh-CN";document.querySelectorAll("[data-i18n]").forEach(el=>el.textContent=t(el.dataset.i18n));document.getElementById("language").textContent=language === "en" ? "ZH" : "EN";renderToggles();applyAxisBounds(true);setWindow(startIdx,endIdx)}
+const I18N = {zh:{navHome:"主页",navCurrency:"货币",navEnergy:"能源",navHedge:"黄金 / 白银",navEquity:"股票指数",laborLink:"劳动与收入",eyebrow:"SVU 研究 / 日级 · 画法 041",title:"跨资产相对 SVU 日级趋势",union:"全部序列并集：",to:"至",selection:"勾选只控制显示，ICATI 用合格货币全量加核心资产",domainLink:"打开：货币领域相对视图 →",candidate:"研究候选 · 只读",warning:"研究工具，不是生产指数。长图用链式日收益：只对昨今都在场的资产计回报，新资产进入不把指数拉回 100，缺测不补。正式结论只看「正式窗口」。",window:"计算窗口",rules:"绘图规则",longMode:"长图 · 在场重标（非正式）",officialMode:"正式窗口 · 篮子齐全",controlMode:"长历史对照篮 · 无道指/标普",start:"开始计算",end:"停止计算",year1:"近 1 年",year3:"近 3 年",year5:"近 5 年",allHistory:"所选全部历史",display:"显示",selectAll:"全选",clear:"清空",reset:"恢复默认",currencies:"全部货币",assets:"全部资产",foot:"正式窗口只使用篮子齐全的共同报价日；长图使用相邻两日均在场资产的链式收益。窗口改变时从开始日重算。没有报价的日期不补值。",axis:"显示可拉区间：",official:"正式齐全窗口",present:"在场",days:"日",empty:"所选窗口没有共同报价日",recalculate:"起重新计算",missing:"缺测不补"},en:{navHome:"Home",navCurrency:"Currencies",navEnergy:"Energy",navHedge:"Gold / silver",navEquity:"Equity indices",laborLink:"Labour and earnings",eyebrow:"SVU Research / Daily · Build 041",title:"Cross-asset relative SVU daily trends",union:"All-series union:",to:"to",selection:"Selections control display only; ICATI uses eligible currencies and core assets.",domainLink:"Open: currency relative view →",candidate:"Research candidate · read-only",warning:"Research tool, not a production index. The long chart chains daily returns only for assets present on both dates; entering assets do not reset the index to 100 and missing data are not filled. Formal conclusions use the official window only.",window:"Calculation window",rules:"Plot rules",longMode:"Long chart · present-asset rebasing (non-formal)",officialMode:"Official window · complete basket",controlMode:"Long-history control basket · excluding DJIA/S&P",start:"Start",end:"End",year1:"Last 1 year",year3:"Last 3 years",year5:"Last 5 years",allHistory:"All selected history",display:"Display",selectAll:"Select all",clear:"Clear",reset:"Reset defaults",currencies:"All currencies",assets:"All assets",foot:"The official window uses common quoted dates with a complete basket. The long chart chains returns of assets present on adjacent dates. Changing the window rebases at its start. Missing dates are not filled.",axis:"Selectable range:",official:"official complete window",present:"present",days:"days",empty:"No common quoted dates in the selected window",recalculate:"recalculated from",missing:"missing data not filled"}};
+const previewCopy = {
+  en: {title: "Unpublished preview · Cross-asset daily trends", candidate: "Local preview",
+    officialMode: "Common dates · complete basket", official: "complete dates in preview",
+    navHome: "Published home", domainLink: "Open the published currency view →",
+    warning: "This preview includes local observations from an incomplete refresh. Category pages and wage conversions still use the published snapshot.",
+    foot: "The long chart chains returns for assets present on both dates. The common window requires every member. Missing prices remain empty."},
+  zh: {title: "未发布预览 · 跨资产日级趋势", candidate: "本地预览",
+    officialMode: "共同日期 · 篮子齐全", official: "预览齐全窗口",
+    navHome: "已发布主页", domainLink: "打开已发布的货币领域视图 →",
+    warning: "预览包含本次未完全成功的刷新所取得的本地观测。分类页和工资换算仍使用已发布快照。",
+    foot: "长图只计算连续两日均有报价的资产收益，共同窗口只保留全部成员均有报价的日期，缺测不补。"}
+};
+function t(key){return (DATA.preview && previewCopy[language][key]) || I18N[language][key] || key}
+function showRefreshStatus() {
+  const box = document.getElementById("refreshStatus");
+  const en = language === "en";
+  const cutoff = document.createElement("strong");
+  cutoff.textContent = (en ? "Complete basket through " : "完整篮子截至 ") + (DATA.complete_end || "—");
+  box.replaceChildren(cutoff, document.createTextNode(
+    en ? " · Only dates with quotes for all members are included." : " · 仅计入全部成员都有报价的日期。"
+  ));
+  const run = DATA.refresh;
+  if (!run) return;
+  box.dataset.state = run.status;
+  const note = document.createElement("div");
+  note.className = "outcome";
+  const count = run.records_inserted.toLocaleString(en ? "en" : "zh-CN");
+  const summary = en
+    ? run.run_date + " · " + count + " observations added to the local database."
+    : run.run_date + " · 本地数据库新增 " + count + " 条观测。";
+  const messages = {
+    retained: en ? "Market refresh incomplete. Showing the previous complete snapshot." : "市场刷新未完成，图表保留上次完整快照。",
+    published: en ? "Market snapshot published." : "市场快照已发布。",
+    entry_failed: en ? "Market snapshot published. Some local links could not be updated." : "市场快照已发布，部分本地入口更新失败。"
+  };
+  const previewNote = en ? "Unpublished preview. The published basket ends on " : "未发布预览。已发布篮子截至 ";
+  note.textContent = summary + " " + (DATA.preview ? previewNote + run.published_end + (en ? "." : "。") : messages[run.publication]);
+  if (run.failed_symbols.length) {
+    const names = run.failed_symbols.map(symbol => {
+      if (symbol === "GOLD_LBMA_PM_USD_OZ") return en ? "LBMA gold PM" : "LBMA 黄金下午价";
+      if (symbol === "SILVER_LBMA_USD_OZ") return en ? "LBMA silver" : "LBMA 白银";
+      return symbol;
+    });
+    note.textContent += (en ? " Failed series: " : " 未更新序列：") + names.join(en ? ", " : "、");
+  }
+  box.append(note);
+  if (DATA.preview || run.preview_end) {
+    const link = document.createElement("a");
+    link.href = DATA.preview ? "./index.html" : "./preview.html";
+    link.textContent = DATA.preview
+      ? (en ? "Return to the published snapshot" : "返回已发布快照")
+      : (en ? "Unpublished preview through " : "查看未发布数据，最新观测至 ") + run.preview_end + " →";
+    box.append(link);
+  }
+}
+function applyLanguage() {
+  showBasketRevision();
+  document.title = t("title");
+  document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  showRefreshStatus();
+  renderToggles();
+  applyAxisBounds(true);
+  setWindow(startIdx, endIdx, true);
+}
 let PLOT = null;
 const colors = ["#41d9ff","#7dffb3","#ffd166","#ff6b6b","#c77dff","#4cc9f0","#f72585","#80ed99","#f4a261","#e9c46a","#90e0ef","#bde0fe","#ffb4a2","#b8f2e6","#f2cc8f"];
 const visible = new Set(DATA.default);
@@ -196,7 +272,7 @@ function applyAxisBounds(keepWindow){
   }
 }
 
-function setWindow(a, b){
+function setWindow(a, b, immediate = false){
   const [lo, hi] = coverageRange(windowAssets());
   startIdx = Math.max(lo, Math.min(a, hi));
   endIdx = Math.max(lo, Math.min(b, hi));
@@ -207,14 +283,16 @@ function setWindow(a, b){
   document.getElementById("endDate").value = DATA.dates[endIdx];
   document.getElementById("windowLabel").textContent =
     DATA.dates[startIdx] + " → " + DATA.dates[endIdx] + " · " + DATA.dates[startIdx] + " " + t("recalculate");
-  requestDraw();
+  clearTimeout(drawTimer);
+  if (immediate) {
+    document.getElementById("tip").style.display = "none";
+    draw();
+  } else {
+    drawTimer = setTimeout(draw, 50);
+  }
 }
 
 let drawTimer = null;
-function requestDraw(){
-  clearTimeout(drawTimer);
-  drawTimer = setTimeout(draw, 50);
-}
 
 function yearsBack(n){
   const [, hi] = coverageRange(windowAssets());
@@ -408,15 +486,6 @@ function pathOf(values, x, y){
   return d;
 }
 
-function percentile(arr, p){
-  if (!arr.length) return 100;
-  const a = arr.slice().sort((x,y) => x - y);
-  const i = (a.length - 1) * p;
-  const lo = Math.floor(i), hi = Math.ceil(i);
-  if (lo === hi) return a[lo];
-  return a[lo] + (a[hi] - a[lo]) * (i - lo);
-}
-
 function niceTicks(min, max, count){
   if (!isFinite(min) || !isFinite(max) || !(max > min)) return [80, 100, 120];
   const span = max - min;
@@ -480,15 +549,15 @@ function draw(){
     return;
   }
   const w = 1100, h = 560, pad = {l:58, r:18, t:18, b:48};
-  const vals = [];
+  // Keep extrema in view, even if they occur on a single date.
+  let ymin = 100, ymax = 100;
   for (const name of names){
     for (const v of series[name]){
       if (v == null || !isFinite(v)) continue;
-      vals.push(v);
+      ymin = Math.min(ymin, v);
+      ymax = Math.max(ymax, v);
     }
   }
-  let ymin = Math.min(100, percentile(vals, 0.02));
-  let ymax = Math.max(100, percentile(vals, 0.98));
   if (!(ymax > ymin)){ ymin = 80; ymax = 120; }
   const padv = (ymax - ymin) * 0.08;
   ymin -= padv; ymax += padv;
@@ -604,13 +673,14 @@ function onPlotMove(ev){
     tip.appendChild(row);
   });
   tip.style.display = "block";
-  const box = document.getElementById("chart").getBoundingClientRect();
-  let left = ev.clientX - box.left + 14;
-  let top = ev.clientY - box.top + 14;
-  if (left + 240 > box.width) left = ev.clientX - box.left - 250;
-  if (top + 180 > box.height) top = ev.clientY - box.top - 90;
-  tip.style.left = left + "px";
-  tip.style.top = top + "px";
+  const chart = document.getElementById("chart");
+  const box = chart.getBoundingClientRect();
+  const offset = (pointer, available, size) => {
+    const preferred = pointer + size + 14 <= available ? pointer + 14 : pointer - size - 14;
+    return Math.max(0, Math.min(preferred, available - size));
+  };
+  tip.style.left = chart.scrollLeft + offset(ev.clientX - box.left, chart.clientWidth, tip.offsetWidth) + "px";
+  tip.style.top = chart.scrollTop + offset(ev.clientY - box.top, chart.clientHeight, tip.offsetHeight) + "px";
 }
 
 function onPlotLeave(){
@@ -706,10 +776,8 @@ document.querySelectorAll("input[name=mode]").forEach(el => {
 });
 document.getElementById("chart").addEventListener("mousemove", onPlotMove);
 document.getElementById("chart").addEventListener("mouseleave", onPlotLeave);
-document.getElementById("language").addEventListener("click", () => { language = language === "en" ? "zh" : "en"; localStorage.setItem("svu-language", language); applyLanguage(); });
 applyAxisBounds(false);
-applyLanguage();
-setWindow(startIdx, endIdx);
+bindLanguage(applyLanguage);
 </script>
 </body>
 </html>

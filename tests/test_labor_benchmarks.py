@@ -57,7 +57,7 @@ def test_missing_published_basket_preserves_original_wages(tmp_path):
     assert data['series']['CES0500000003'][0]['conversion'] is None
 
 
-@pytest.mark.parametrize('labor_status,market_status', [(0,0),(1,0),(0,1)])
+@pytest.mark.parametrize('labor_status,market_status', [(0,0),(1,0),(0,1),(1,1)])
 def test_scheduler_reprices_only_after_successful_publication(tmp_path,monkeypatch,labor_status,market_status):
     from scripts import daily_official_refresh as daily
     from scripts import refresh_labor as labor
@@ -67,9 +67,19 @@ def test_scheduler_reprices_only_after_successful_publication(tmp_path,monkeypat
     monkeypatch.setattr(daily,'RAW',tmp_path/'raw')
     calls=[]
     def labour(): calls.append('labor');return labor_status
-    def market(con): calls.append('market');return market_status
+    def market(con, labor_status):
+        calls.append('market')
+        return daily.finish_refresh({
+            'status': 'partial_failed' if market_status else 'ok',
+            'details': [], 'domain_views': [],
+        }, labor_status)
     monkeypatch.setattr(labor,'main',labour)
     monkeypatch.setattr(daily,'run_refresh',market)
     monkeypatch.setattr(labor,'rebuild_benchmarks',lambda root:calls.append('reprice'))
     assert daily.main()==int(bool(labor_status or market_status))
     assert calls==['labor','market']+(['reprice'] if not labor_status and not market_status else [])
+    import json
+    report=json.loads((tmp_path/'reports/daily_refresh_latest.json').read_text())
+    assert report['labor_status']==('failed' if labor_status else 'ok')
+    assert report['publication']==('retained' if market_status else 'published')
+    assert report['status']==('partial_failed' if market_status or labor_status else 'ok')

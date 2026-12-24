@@ -6,7 +6,7 @@ from pathlib import Path
 from threading import Event, Thread
 from urllib.parse import unquote, urlsplit
 
-from scripts.publication import current_directory
+from scripts.publication import DOMAINS, current_directory, entry_matches
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -52,29 +52,62 @@ def handler_for(reports):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(reports), **kwargs)
 
+        def serve_file(self, target):
+            if target.is_symlink() or not target.is_file() or not target.resolve().is_relative_to(reports.resolve()):
+                self.send_error(404, 'Report unavailable')
+                return
+            self._validated_target = str(target.resolve())
+            try:
+                super().do_GET()
+            finally:
+                self._validated_target = None
+
         def do_GET(self):
             self._validated_target = None
-            if urlsplit(self.path).path in {'/labor.html', '/index.html'}:
-                target = reports / urlsplit(self.path).path.lstrip('/')
-                if target.is_symlink() or not target.is_file():
-                    self.send_error(404, 'Run scripts.refresh_labor first')
-                    return
-                self._validated_target = str(target.resolve())
-                try:
-                    super().do_GET()
-                finally:
-                    self._validated_target = None
+            raw_path = urlsplit(self.path).path
+            if raw_path == '/labor.html':
+                self.serve_file(reports / 'labor.html')
                 return
             try:
                 current = current_directory(reports)
             except (OSError, ValueError, KeyError):
+                labor = reports / 'labor.html'
+                if raw_path == '/' and labor.is_file() and not labor.is_symlink():
+                    self.send_response(302)
+                    self.send_header('Location', '/labor.html')
+                    self.end_headers()
+                    return
+                if raw_path == '/index.html' and not (reports / 'current.json').exists():
+                    self.serve_file(reports / 'index.html')
+                    return
                 self.send_error(503, 'No complete research generation available')
                 return
-            path = unquote(urlsplit(self.path).path)
-            if path == '/':
+            path = unquote(raw_path)
+            if path in {'/', '/index.html'}:
+                index = reports / 'index.html'
+                location = '/' + current.relative_to(reports).as_posix() + '/svu_daily.html'
+                if entry_matches(index, current):
+                    if path == '/index.html':
+                        self.serve_file(index)
+                        return
+                    location = '/index.html'
                 self.send_response(302)
-                self.send_header('Location', '/' + current.relative_to(reports).as_posix() + '/svu_daily.html')
+                self.send_header('Location', location)
                 self.end_headers()
+                return
+            if path == '/preview.html':
+                preview = reports / 'preview.html'
+                if not entry_matches(preview, current):
+                    self.send_error(404)
+                    return
+                self.serve_file(preview)
+                return
+            if path in {f'/views/{current.name}/{domain}.html' for domain in DOMAINS}:
+                view = reports / path[1:]
+                if view.parent.is_symlink() or view.parent.parent.is_symlink():
+                    self.send_error(404)
+                    return
+                self.serve_file(view)
                 return
             # URLs use forward slashes. Reject ambiguous Windows separators and
             # file URLs with trailing slashes before filesystem normalization.
@@ -95,11 +128,7 @@ def handler_for(reports):
             if len(relative.parts) < 2 or not (generations / relative.parts[0] / 'generation.json').is_file():
                 self.send_error(404)
                 return
-            self._validated_target = str(target)
-            try:
-                super().do_GET()
-            finally:
-                self._validated_target = None
+            self.serve_file(target)
 
         def translate_path(self, path):
             # The inherited response code must open the exact authorized path,

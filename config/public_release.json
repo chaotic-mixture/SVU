@@ -84,6 +84,8 @@
     "validation/labor_compare.js",
     "validation/labor_controls.js",
     "validation/labor_monthly.js",
+    "validation/report_html.py",
+    "validation/report_ui.js",
     "validation/window_rebase.py"
   ]
 }

@@ -10,6 +10,7 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
+from validation.report_html import render_html
 from validation.domain_view import (
     add_numeraire_reference,
     build_domain_view,
@@ -111,14 +112,39 @@ def canonical_domain_assets(domain: str, db_path=None) -> list[str]:
 
 
 def render_report(data: dict, output_path: Path) -> str:
+    simulated = data.get("source_kind") == "SIMULATED"
+    dispersion = data["diagnostics"]["current_dispersion"]
     return "\n".join(
         [
-            f"# {data['title']}",
+            f"# {data['title_en']}" + (" (SIMULATED)" if simulated else ""),
+            "",
+            "This read-only view leaves the definitions of SVU, ICATI-CB and ICATI-EW unchanged.",
+            "",
+            f"- {len(data['assets'])} assets across {data['n_observations']} common dates from {data['start']} to {data['end']}.",
+            f"- Domain ICATI ends at {data['domain_svu'][-1]:.8f}.",
+            f"- End-of-window dispersion has a standard deviation of {dispersion['std']:.8f} and a spread of {dispersion['spread']:.8f}.",
+            "",
+            "## Interpretation",
+            "",
+            data['measurement_note_en'],
+            "The equal-weight geometric mean starts at 100 on the first common date. Only dates with actual quotes for every member enter the calculation.",
+            "",
+            "`DomainICATI_g,t = 100 × exp(mean_i(log(P_i,t / P_i,0)))`",
+            "",
+            "`AssetRelative_i,t = 100 × (P_i,t / P_i,0) / (DomainICATI_g,t / 100)`",
+            "",
+            "Relative values above 100 indicate stronger performance within this domain. Different windows limit comparisons between domains.",
+            "The USD line is a display reference and has no basket weight." if data['domain_key'] == 'currency' else "",
+            "The JSON field `diagnostics.leave_one_out` measures sensitivity to membership.",
+            "",
+            f"Open [{data['title_en']}]({output_path.as_posix()}) or [the JSON report](domain_{data['domain_key']}_latest.json).",
+            "",
+            f"## {data['title']}" + ("（模拟数据）" if simulated else ""),
             "",
             "> 这是 SVU 主项目的只读派生视图，不改变 SVU、ICATI-CB 或 ICATI-EW 的定义。",
             "",
             "## 已验证事实",
-            f"- 领域：`{data['domain_key']}`（L1：现行配置与数据库读取）",
+            f"- 领域：`{data['domain_key']}`",
             f"- 资产数：{len(data['assets'])}（L1）",
             f"- 共同有效日期：{data['n_observations']}（L1）",
             f"- 共同窗口：`{data['start']}` 至 `{data['end']}`（L1）",
@@ -146,7 +172,7 @@ def render_report(data: dict, output_path: Path) -> str:
             if data["domain_key"] == "currency" else "",
             "",
             "## 数据处理",
-            "- 只使用 SVU 主项目唯一实体观测视图。",
+            "- 本页使用离线模拟数据。" if simulated else "- 只使用 SVU 主项目唯一实体观测视图。",
             "- 只保留领域内所有资产均有报价的共同日期。",
             "- 不前向填充，不把缺失值当作最新值。",
             "- 资产名称、来源和主体定义继续由 SVU 主项目统一管理。",
@@ -157,7 +183,7 @@ def render_report(data: dict, output_path: Path) -> str:
             "- 领域资产数量不足或共同窗口不足时，不输出稳定性结论。",
             "",
             f"页面：`{output_path.as_posix()}`",
-            f"机器结果：`reports/domain_{data['domain_key']}_latest.json`",
+            f"机器结果：`domain_{data['domain_key']}_latest.json`",
             "",
         ]
     )
@@ -184,13 +210,15 @@ def build(domain: str, output_dir=None, db_path=None, panel=None, assets=None) -
             "measurement_note_en": MEASUREMENT_NOTES_EN[domain],
             "status": "derived_readonly_domain_view",
             "source_project": "SVU-v0.4-candidate",
-            "basket_revision": yaml.safe_load((ROOT / "config/svu_v04_candidate.yaml").read_text(encoding="utf-8"))["basket_revision"] if configured_basket else None,
+            "basket_revision": yaml.safe_load((ROOT / "config/svu_v04_candidate.yaml").read_text(encoding="utf-8"))["basket_revision"] if configured_basket else panel.attrs.get('basket_revision'),
             "source_table": "research_entity_observations_unique",
             "main_definition_unchanged": True,
             "derived_layer_only": True,
             "comparison_warning": "different_domain_windows_are_not_cross_comparable",
         }
     )
+    if panel.attrs.get('source_kind') == 'SIMULATED':
+        result.update(source_kind='SIMULATED', source_table='synthetic_panel')
     if domain == "currency":
         result["labels"]["USD"] = "美元（相对货币领域 ICATI）"
         result["labels_en"]["USD"] = "USD (relative to currency ICATI)"
@@ -198,11 +226,9 @@ def build(domain: str, output_dir=None, db_path=None, panel=None, assets=None) -
     output = reports / "domains" / f"{domain}.html"
     output.parent.mkdir(parents=True, exist_ok=True)
     html = TEMPLATE.read_text(encoding="utf-8")
-    html = html.replace("__TITLE__", DOMAIN_TITLES[domain])
+    html = html.replace("__TITLE__", DOMAIN_TITLES_EN[domain])
     html = html.replace("__DOMAIN__", domain)
-    html = html.replace(
-        "__PAYLOAD__", json.dumps(result, ensure_ascii=False, separators=(",", ":"), allow_nan=False).replace("<", "\\u003c")
-    )
+    html = render_html(html, result)
     output.write_text(html, encoding="utf-8")
 
     machine_report = {

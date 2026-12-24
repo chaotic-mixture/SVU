@@ -2,6 +2,18 @@
 
 Research source candidate; GitHub source publication is not a production-index release.
 
+## 2026-12-25 — Refresh visibility and a complete offline gallery
+
+- The local refresh added 2,978 market observations across 77 series. Nine checked series had no additions. Both LBMA precious-metal requests returned HTTP 403. The published basket still ends on 2026-09-18.
+- A labelled preview shows individual series through 2026-12-24 and a 37-member common window through 2026-09-28. Published domain views and wage conversions remain tied to the previous complete generation.
+- The labour snapshot covers 203 countries and territories. The latest US monthly earnings and hours observations are from November 2026.
+- The home page now explains partial results. Market downloads retry transient timeouts and selected gateway errors once. Local diagnostics distinguish labour, market publication and preview results.
+- On a labour-only installation the server opens the available page and shows original-currency earnings trends while market benchmarks are unavailable.
+- All six pages default to English, honour saved Chinese preferences and work with browser storage disabled. Mobile chart controls collapse and the main chart displays the full range of each visible series.
+- The offline gallery now includes multi-country earnings, missing conversions and the current v0.4 basket. Browser checks cover the gallery in both languages. Official data and generated reports remain local.
+
+## Earlier changes
+
 Final source review on 2026-09-08 added regression coverage for English labels after chart interaction, language persistence, diagnostic table headings, and scheduler recovery after a failed run. Shutdown now waits for an active refresh to complete, and missing refresh dependencies fail visibly at startup. Windows launch prefers a project virtual environment. Scheduled refresh is ordinary Python tied to the server lifecycle; it does not use AI.
 
 - Public files are selected individually; exported trees do not contain repository history, market databases or internal working notes.

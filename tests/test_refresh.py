@@ -51,6 +51,7 @@ def test_empty_source_and_missing_database_fail(monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="no finite"):
         refresh.clean_frame(pd.DataFrame(columns=["observed_at", "value"]))
     monkeypatch.setattr(refresh, "DB", tmp_path / "missing.db")
+    monkeypatch.setattr('scripts.refresh_labor.main', lambda: 0)
     with pytest.raises(FileNotFoundError): refresh.main()
     assert not refresh.DB.exists()
 
@@ -70,6 +71,47 @@ def test_failed_download_is_recorded_and_returns_failure(monkeypatch, tmp_path):
     report = json.loads((tmp_path / 'reports/daily_refresh_latest.json').read_text(encoding='utf-8'))
     assert report['status'] == 'partial_failed'
     assert report['status_counts']['failed'] == 1
+    assert report['failed_symbols'] == ['A']
+    assert report['publication'] == 'retained'
+
+
+@pytest.mark.parametrize('status', [None, 502, 503, 504])
+def test_transient_failure_retries_once_and_keeps_first_error(monkeypatch, status):
+    monkeypatch.setattr(refresh.time, 'sleep', lambda _: None)
+    detail = {}
+    calls = []
+
+    def download():
+        calls.append(1)
+        if len(calls) == 1:
+            if not status:
+                raise refresh.requests.Timeout('first timeout')
+            response = refresh.requests.Response()
+            response.status_code = status
+            raise refresh.requests.HTTPError('first HTTP error', response=response)
+        return 'valid'
+
+    assert refresh.download_with_retry(download, detail) == 'valid'
+    assert len(calls) == 2 and detail['initial_error'].startswith('first')
+    assert detail['retry'] == 'transient_download'
+
+
+@pytest.mark.parametrize('status', [403, 429, 503, None])
+def test_download_never_retries_denials_or_bad_data_and_limits_attempts(monkeypatch, status):
+    monkeypatch.setattr(refresh.time, 'sleep', lambda _: None)
+    calls = []
+
+    def fail():
+        calls.append(1)
+        if not status:
+            raise ValueError('bad data')
+        response = refresh.requests.Response()
+        response.status_code = status
+        response.raise_for_status()
+
+    with pytest.raises((refresh.requests.HTTPError, ValueError)):
+        refresh.download_with_retry(fail, {})
+    assert len(calls) == (2 if status == 503 else 1)
 
 
 def test_legacy_ecb_source_id_remains_readable():

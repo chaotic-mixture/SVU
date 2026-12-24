@@ -36,6 +36,8 @@ jobs:
         working-directory: dist/ci/SVU
       - run: pnpm run test:browser reports/demo-gallery dist/browser-evidence
         working-directory: dist/ci/SVU
+      - run: pnpm run test:browser:labor reports/demo-gallery/labor.html dist/browser-evidence
+        working-directory: dist/ci/SVU
   security:
     runs-on: ubuntu-latest
     steps:

@@ -1,6 +1,12 @@
 const comparisonCountries=new Set(['CHN','USA'].filter(c=>c in DATA.ilo.countries));
+if(!comparisonCountries.size){
+ for(const group of DATA.ilo.series.filter(g=>g.metric==='monthly')){
+  comparisonCountries.add(group.country);
+  if(comparisonCountries.size===2)break;
+ }
+}
 const comparisonSources={};
-let comparisonBasis='svu';
+let comparisonBasis=DATA.benchmarks?.available?'svu':'raw';
 const compareCopy={zh:{select:'国家多选对比',search:'搜索国家名称或代码',all:'全选搜索结果',none:'清空国家',title:'多国同图对比',basis:'对比基准',empty:'请勾选需要对比的国家。',missing:'所选指标或窗口无数据',source:'调查来源',raw:'原币工资趋势（各国窗口首期 = 100）',hours:'实际工时（小时/周）',currency:'货币类别参考单位',svu:'SVU 参考单位',note:'颜色区分国家。原币工资只比较归一化趋势，不能比较不同本币的金额；各国起始年份可能不同。参考单位使用相同固定基期，但统计覆盖和调查定义仍可能不同。缺失不补值，调查断点不连线。',detail:'单国详情',count:'已选国家',noSeries:'当前没有可显示的观测或序列。',noConversion:'没有同期可换算数据；不会使用其他国家的数据代替。',available:'已绘制',points:'个观测点（缺年不连线）',observed:'所选调查原始数据年份',detailHint:'单国详情的国家选择不改变上方已勾选的对比国家。'},en:{select:'Compare countries',search:'Search country name or code',all:'Select search results',none:'Clear countries',title:'Countries on one chart',basis:'Comparison basis',empty:'Select countries to compare.',missing:'No observations for this indicator or window',source:'Survey source',raw:'Original earnings trends (first period per country = 100)',hours:'Hours actually worked (hours/week)',currency:'Currency-category reference units',svu:'SVU reference units',note:'Colors identify countries. Original earnings compare normalized trends, not amounts in different local currencies; starting years may differ. Reference units share a fixed base date, but survey coverage and definitions can differ. Missing observations are not filled and survey breaks are not connected.',detail:'Single-country details',count:'Selected countries',noSeries:'No observations or selected series to display.',noConversion:'No matching convertible observations; another country’s data is never substituted.',available:'Plotted',points:'observations (gaps are not connected)',observed:'Original years for the selected survey',detailHint:'The single-country details selector does not change the checked comparison countries.'}};
 function comparisonName(c){return DATA.ilo.country_names[c]?.[language]||DATA.ilo.countries[c]||c}
 function comparisonGroups(c,metric){return DATA.ilo.series.filter(g=>g.country===c&&g.metric===metric).sort((a,b)=>b.rows.at(-1).year.localeCompare(a.rows.at(-1).year)||a.source.localeCompare(b.source))}
@@ -23,9 +29,17 @@ function renderCountryComparison(metric,groups){
  benchmarkNode('h2',t.title,root);
  document.getElementById('single-country-summary').textContent=t.detail;
  const basisLabel=benchmarkNode('label',t.basis+' · ',root),basisSelect=benchmarkNode('select',undefined,basisLabel);basisSelect.id='comparison-basis';basisSelect.style.maxWidth='100%';
- annualOptions(basisSelect,(metric==='hours'?['raw']:['raw','currency','svu']).map(k=>[k,k==='raw'&&metric==='hours'?t.hours:t[k]]),metric==='hours'?'raw':comparisonBasis);
+ const hasBasket=Boolean(DATA.benchmarks?.available);
+ const rawOnly=metric==='hours'||!hasBasket;
+ annualOptions(basisSelect,(rawOnly?['raw']:['raw','currency','svu']).map(k=>[k,k==='raw'&&metric==='hours'?t.hours:t[k]]),rawOnly?'raw':comparisonBasis);
+ if(!hasBasket&&metric!=='hours'){
+  const note=benchmarkNode('p',benchmarkText[language].missingBasket,root);
+  note.id='missing-basket';
+ }
  basisSelect.onchange=()=>{comparisonBasis=basisSelect.value;laborVisible.add(comparisonBasis);render()};
- benchmarkNode('p',t.note,root);
+ const definitions=benchmarkNode('details',undefined,root);
+ benchmarkNode('summary',language==='en'?'How to read the comparison':'如何阅读对比图',definitions);
+ benchmarkNode('p',t.note,definitions);
  if(!comparisonCountries.size){benchmarkNode('p',t.empty,root);return}
  const ordered=[...comparisonCountries].sort();
  const color=c=>{const n=[...c].reduce((v,ch)=>v*26+ch.charCodeAt(0)-65,0);return 'hsl('+((n*137.507764)%360).toFixed(3)+' 75% 70%)'};
@@ -36,7 +50,7 @@ function renderCountryComparison(metric,groups){
   annualOptions(select,choices.map(g=>[g.source,DATA.ilo.sources[g.source]+' · '+g.source]),g.source);
   select.onchange=()=>{comparisonSources[c+'|'+metric]=select.value;render()};
  }
- const activeBasis=metric==='hours'?'raw':comparisonBasis;
+ const activeBasis=rawOnly?'raw':comparisonBasis;
  const status=benchmarkNode('div',undefined,root);status.id='comparison-status';status.setAttribute('role','status');
  for(const c of ordered){
   const g=groups.find(g=>g.country===c),windowRows=g?laborRows(g.rows,'year'):[],rows=windowRows.filter(r=>activeBasis==='raw'||r.conversion);
@@ -46,7 +60,7 @@ function renderCountryComparison(metric,groups){
   else{line.textContent=comparisonName(c)+' · '+(g&&windowRows.length&&activeBasis!=='raw'?t.noConversion:t.missing)+(g?' · '+t.observed+': '+g.rows[0].year+'–'+g.rows.at(-1).year:'');line.className='warning'}
  }
  let drawn=false;
- for(const basis of [metric==='hours'?'raw':comparisonBasis]){
+ for(const basis of [activeBasis]){
   if(!laborVisible.has(basis)||(metric==='hours'&&basis!=='raw'))continue;
   const lines=groups.map(g=>{const rows=laborRows(g.rows,'year').filter(r=>basis==='raw'||r.conversion);return {country:g.country,rows:rows.map(r=>({...r,plot:basis==='raw'?(metric==='hours'?r.value:100*r.value/rows[0].value):r.conversion[basis]}))}}).filter(g=>g.rows.length);
   benchmarkNode('h3',basis==='raw'&&metric==='hours'?t.hours:t[basis],root);

@@ -7,10 +7,10 @@ import calendar
 from collections import defaultdict
 from datetime import date
 import hashlib
-import json
 import math
 
 from scripts.publication import current_directory
+from validation.report_html import read_payload
 
 
 def calculate_benchmarks(payload, today=None):
@@ -73,8 +73,7 @@ def load_benchmarks(root):
     try:
         directory = current_directory(root / 'reports')
         raw = (directory / 'svu_daily.html').read_bytes()
-        text = raw.decode('utf-8').split('const DATA = ', 1)[1]
-        payload = json.JSONDecoder().raw_decode(text)[0]
+        payload = read_payload(raw.decode('utf-8'))
         from datetime import datetime, timedelta, timezone
         result = calculate_benchmarks(payload, datetime.now(timezone(timedelta(hours=8))).date())
         result.update(generation=directory.name, source_sha256=hashlib.sha256(raw).hexdigest())

@@ -7,9 +7,9 @@ function annualEl(id){return document.getElementById(id)}
 function annualOptions(select,options,preferred){select.replaceChildren();for(const [value,label] of options){const o=document.createElement('option');o.value=value;o.textContent=label;select.append(o)}if(options.some(x=>x[0]===preferred))select.value=preferred}
 function renderAnnual(){
   const d=DATA.ilo,t=annualText[language];
-  annualEl('annual-fresh').textContent=text[language].checked+': '+DATA.retrieved_at;
+  annualEl('annual-fresh').textContent=text[language].checked+' · '+(DATA.retrieved_at||'').slice(0,16).replace('T',' ');
   for(const key of ['title','coverage','country','metric','survey','scope','warning','history','year','value','status','notes','detail','link'])annualEl('annual-'+key).textContent=t[key];
-  annualEl('annual-coverage').textContent=t.coverage+': '+Object.keys(d.countries).length;
+  annualEl('annual-coverage').textContent=Object.keys(d.countries).length+(language==='en'?' countries and territories':' 个国家和地区');
   const country=annualEl('annual-country-select'),metric=annualEl('annual-metric-select'),survey=annualEl('annual-survey-select');
   const selectedCountry=country.value||('CHN' in d.countries?'CHN':Object.keys(d.countries)[0]);
   const names=Object.entries(d.countries).map(([c,n])=>[c,(d.country_names[c]?.[language]||n)+' · '+c]).sort((a,b)=>a[1].localeCompare(b[1],language));

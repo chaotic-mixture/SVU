@@ -42,14 +42,28 @@ function applyLaborControls(){
  document.getElementById('annual-selectors').hidden=laborMode()!=='annual';
  document.getElementById('bls-definitions').textContent=t.definitions;
  document.querySelectorAll('[data-years]').forEach(b=>b.textContent=t.years.replace('{n}',b.dataset.years));
- for(const [id,file] of [['home','svu_daily.html'],...['currency','energy','monetary_hedge','equity_index'].map(k=>['nav-'+k,'domains/'+k+'.html'])]){const a=document.getElementById(id);a.hidden=!DATA.navigation_generation;if(DATA.navigation_generation)a.href='./generations/'+DATA.navigation_generation+'/'+file}
+ const generation=DATA.navigation_generation;
+ for(const name of ['home','currency','energy','monetary_hedge','equity_index']){
+   const home=name==='home',a=document.getElementById(home?'home':'nav-'+name);
+   if(DATA.source_kind==='SIMULATED'){
+     a.href=home?'./svu_daily.html':'./domains/'+name+'.html';
+     continue;
+   }
+   a.hidden=!generation;
+   if(!generation)continue;
+   a.href=DATA.stable_navigation
+     ? (home?'./index.html':'./views/'+generation+'/'+name+'.html')
+     : './generations/'+generation+'/'+(home?'svu_daily.html':'domains/'+name+'.html');
+ }
  document.getElementById('annual-chart').toggleAttribute('hidden',!laborVisible.has('raw'));
  for(const id of ['wageChart','hoursChart'])document.getElementById(id).toggleAttribute('hidden',!laborVisible.has('raw'));
  if(!laborVisible.has('raw'))for(const id of ['annual-chart','wageChart','hoursChart']){const tip=document.getElementById(id+'-tip');if(tip)tip.style.display='none'}
- document.querySelectorAll('[data-series]').forEach(el=>el.checked=laborVisible.has(el.dataset.series));
+ document.querySelectorAll('[data-series]').forEach(el=>{
+   el.disabled=el.dataset.series!=='raw'&&!DATA.benchmarks?.available;
+   el.checked=!el.disabled&&laborVisible.has(el.dataset.series);
+ });
 }
 function initializeLaborControls(){
- document.getElementById('language').onclick=()=>{language=language==='en'?'zh':'en';try{localStorage.setItem('svu-language',language)}catch(e){}render()};
  document.getElementById('dataset').onchange=render;
  document.getElementById('range').onchange=render;
  for(const id of ['start','end']){

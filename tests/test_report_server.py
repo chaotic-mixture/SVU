@@ -33,9 +33,22 @@ def test_report_server_redirects_to_complete_generation_and_hides_database(tmp_p
                 finally:
                     client.close()
             code, location, _ = request('/')
-            assert code == 302
-            assert request(location)[::2] == (200, b'complete')
-            assert request(location + '?lang=en')[::2] == (200, b'complete')
+            assert (code, location) == (302, '/index.html')
+            marker = f'<!-- SVU {directory.name} -->'.encode()
+            assert request(location)[2].splitlines() == [marker, b'complete']
+            assert request(location + '?lang=en')[2].splitlines() == [marker, b'complete']
+            (reports / 'daily_refresh_latest.json').write_text('private diagnostics')
+            assert request('/daily_refresh_latest.json')[0] == 404
+            assert request('/preview.html')[0] == 404
+            (reports / 'preview.html').write_bytes(marker + b'\npreview')
+            assert request('/preview.html')[2].endswith(b'preview')
+            views = reports / 'views' / directory.name
+            views.mkdir(parents=True)
+            (views / 'currency.html').write_text('currency')
+            (views / 'unlisted.html').write_text('private')
+            assert request(f'/views/{directory.name}/currency.html')[::2] == (200, b'currency')
+            assert request(f'/views/{directory.name}/unlisted.html')[0] == 404
+            assert request(f'/views/{directory.name}/..%5c..%5csvu.db')[0] == 404
             assert request(location, 'HEAD')[0] == 405
             assert request(location + '/')[0] == 404
             assert request(location, headers={'If-Modified-Since': 'Wed, 01 Jan 2031 00:00:00 GMT'})[0] == 304
@@ -64,6 +77,11 @@ def test_report_server_redirects_to_complete_generation_and_hides_database(tmp_p
             ]
             for path in malicious:
                 assert request(path)[0] == 404, path
+            (reports / 'index.html').write_text('stale')
+            (reports / 'preview.html').write_text('stale')
+            assert request('/')[:2] == (302, f'/generations/{directory.name}/svu_daily.html')
+            assert request('/index.html')[:2] == request('/')[:2]
+            assert request('/preview.html')[0] == 404
         finally:
             server.shutdown()
             thread.join(timeout=5)

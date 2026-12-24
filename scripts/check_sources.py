@@ -21,7 +21,7 @@ def sources(all_series=False):
         from scripts.fetch_official_fx_batch import SERIES as FX
         fred |= {spec['fred'] for spec in [*SERIES.values(), *MACRO_SERIES.values()]}
         fred |= set(FX.values()) | {'DCOILBRENTEU', 'DCOILWTICO', 'BAMLCC0A0CMTRIV'}
-        config = yaml.safe_load((ROOT / 'config/svu_v03_candidate.yaml').read_text(encoding='utf-8'))
+        config = yaml.safe_load((ROOT / 'config/svu_v04_candidate.yaml').read_text(encoding='utf-8'))
         currencies |= {symbol[:3] for group in config['category_groups'].values() for symbol in group if '_ECB' in symbol}
     rows = [('fred', key, f'https://fred.stlouisfed.org/graph/fredgraph.csv?id={key}&cosd=2025-01-01&coed=2025-01-15') for key in sorted(fred)]
     rows += [('ecb', key, f'https://data-api.ecb.europa.eu/service/data/EXR/D.{key}.EUR.SP00.A?startPeriod=2025-01-01&endPeriod=2025-01-15&format=csvdata') for key in sorted(currencies)]

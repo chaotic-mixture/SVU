@@ -98,3 +98,64 @@ def test_synthetic_database_to_all_research_outputs(tmp_path, monkeypatch):
     assert snapshot['status'] == 'diagnostic_only'
     for domain in refresh.DOMAIN_KEYS:
         assert (output / f'domains/{domain}.html').is_file()
+    check_partial_refresh(tmp_path, output, monkeypatch)
+
+
+def check_partial_refresh(root, output, monkeypatch):
+    """Exercise failure, a mismatched draft and recovery against the same generation."""
+    from scripts.publication import write_entry_page
+    from validation.report_html import read_payload
+    from validation.build_daily_dashboard import load_panel, build_payload
+
+    reports = root / 'reports'
+    pointer = (reports / 'current.json').read_bytes()
+    published = (output / 'svu_daily.html').read_bytes()
+    original = read_payload(published.decode('utf-8'))
+    panel, groups, control = load_panel(root / 'svu.db')
+    panel.loc[pd.Timestamp('2024-01-09')] = panel.iloc[-1]
+    panel.loc[pd.Timestamp('2024-01-10')] = panel.iloc[-1]
+    panel.loc[pd.Timestamp('2024-01-10'), 'GOLD_LBMA_PM_USD_OZ'] = None
+    monkeypatch.setattr('validation.build_daily_dashboard.load_panel', lambda db: (panel, groups, control))
+    result = {
+        'run_date': '2024-01-11', 'status': 'partial_failed', 'records_inserted': 73,
+        'assets_checked': 2, 'domain_views': [{'status': 'failed'}],
+        'details': [{'symbol': 'GOLD_LBMA_PM_USD_OZ', 'status': 'failed', 'error': 'private diagnostic'},
+                    {'symbol': 'EURUSD', 'status': 'updated'}],
+    }
+    assert refresh.finish_refresh(result, labor_status=0) == 1
+    report = json.loads((reports / 'daily_refresh_latest.json').read_text(encoding='utf-8'))
+    assert report['publication'] == 'retained' and report['published_end'] == '2024-01-08'
+    assert report['preview'] == {'complete_end': '2024-01-09', 'latest': '2024-01-10'}
+    assert report['labor_status'] == 'ok'
+    for name in ['preview.html', 'index.html', 'svu_daily.html', 'svu_v03_dashboard.html']:
+        page = (reports / name).read_text(encoding='utf-8')
+        assert 'private diagnostic' not in page and '__REPORT_UI__' not in page
+        data = read_payload(page)
+        summary = data.pop('refresh')
+        assert summary['failed_symbols'] == ['GOLD_LBMA_PM_USD_OZ']
+        if name == 'preview.html':
+            assert data['preview'] is True and data['prices']['GOLD_LBMA_PM_USD_OZ'][-1] is None
+            assert data['complete_end'] == '2024-01-09'
+        else:
+            assert data == original and summary['preview_end'] == '2024-01-10'
+    for domain in refresh.DOMAIN_KEYS:
+        view = (reports / 'views' / output.name / f'{domain}.html').read_text(encoding='utf-8')
+        assert read_payload(view) == read_payload((output / f'domains/{domain}.html').read_text(encoding='utf-8'))
+        assert 'href="../../index.html"' in view and 'href="../../labor.html"' in view
+
+    bad = build_payload(panel, groups, control)
+    bad['basket_revision'] = {'id': 'different'}
+    mismatch = {k: v for k, v in result.items() if k != 'preview'}
+    write_entry_page(reports, mismatch, bad)
+    assert 'differs' in mismatch['preview_error']
+    assert not (reports / 'preview.html').exists()
+    home = read_payload((reports / 'index.html').read_text(encoding='utf-8'))
+    assert 'preview_end' not in home['refresh'] and home['refresh']['publication'] == 'retained'
+    assert (reports / 'current.json').read_bytes() == pointer
+    assert (output / 'svu_daily.html').read_bytes() == published
+    write_entry_page(reports, result, build_payload(panel, groups, control))
+    assert (reports / 'preview.html').is_file()
+    assert all(row['status'] == 'ok' for row in refresh.rebuild_outputs())
+    assert (reports / 'current.json').read_bytes() != pointer
+    assert not (reports / 'preview.html').exists()
+    assert (output / 'svu_daily.html').read_bytes() == published

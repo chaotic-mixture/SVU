@@ -103,11 +103,12 @@ def test_labor_route_without_market_database(tmp_path):
     with ThreadingHTTPServer(('127.0.0.1', 0), handler_for(tmp_path)) as server:
         thread = Thread(target=server.serve_forever, daemon=True); thread.start()
         try:
-            for path, expected in [('/labor.html',200),('/labor.html?lang=en',200),('/index.html',200),('/private.json',503),('/labor.html/../private.json',503)]:
+            for path, expected in [('/',302),('/labor.html',200),('/labor.html?lang=en',200),('/index.html',200),('/private.json',503),('/labor.html/../private.json',503)]:
                 client = HTTPConnection('127.0.0.1',server.server_port,timeout=5)
                 try:
                     client.request('GET',path); response=client.getresponse()
                     assert response.status==expected
+                    if expected==302: assert response.getheader('Location')=='/labor.html'
                     content=response.read()
                     if expected==200: assert content==(b'home' if path=='/index.html' else b'labor')
                 finally: client.close()

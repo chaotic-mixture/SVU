@@ -1,16 +1,36 @@
 const {chromium}=require('playwright');
 const {pathToFileURL}=require('url');
 const path=require('path');
+const fs=require('node:fs');
 const assert=require('node:assert/strict');
 
 (async()=>{
   const browser=await chromium.launch({headless:true});
+  const file=path.resolve(process.argv[2]||'reports/labor.html');
+  const evidence=path.resolve(process.argv[3]||'dist');
+  fs.mkdirSync(evidence,{recursive:true});
   try {
     for(const width of [1440,390]){
       const page=await browser.newPage({viewport:{width,height:900}}), errors=[];
       page.on('pageerror',e=>errors.push(e.message));
-      await page.goto(pathToFileURL(path.resolve(process.argv[2]||'reports/labor.html')).href);
-      assert.ok(await page.locator('#annual-country-select option').count()>100);
+      await page.route(/^https?:/,route=>route.abort());
+      await page.goto(pathToFileURL(file).href);
+      const simulated=await page.evaluate(()=>DATA.source_kind==='SIMULATED');
+      if(simulated)assert.match(await page.locator('#simulation').innerText(),/SIMULATED/);
+      assert.equal(await page.locator('html').getAttribute('lang'),'en');
+      assert.equal(await page.locator('#annual-title').textContent(),'Labour and earnings by country');
+      await page.click('#language');
+      await page.reload();
+      assert.equal(await page.locator('html').getAttribute('lang'),'zh-CN');
+      if(width<=800){
+        assert.equal(await page.locator('#reportControls').isVisible(),false);
+        assert.ok((await page.locator('#country-comparison svg').boundingBox()).y<1000);
+        await page.click('#toggleControls');
+        assert.equal(await page.locator('#reportControls').isVisible(),true);
+      }
+      const countryCount=await page.locator('#annual-country-select option').count();
+      if(simulated)assert.equal(countryCount,5);
+      else assert.ok(countryCount>100);
       assert.equal(await page.locator('#country-comparison svg').count(),1);
       assert.equal(await page.locator('#single-country-details').getAttribute('open'),null);
       for(const basis of ['raw','currency','svu']){
@@ -98,23 +118,46 @@ const assert=require('node:assert/strict');
       await page.locator('#language').click();
       assert.equal(await page.locator('#annual-title').textContent(),'各国劳动与收入');
       assert.ok(!(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)),'Horizontal page overflow');
-      await page.screenshot({path:'dist/labor-benchmarks-'+width+'.png',fullPage:true});
+      await page.screenshot({path:path.join(evidence,'labor-benchmarks-'+width+'.png'),fullPage:true});
       const target=await page.locator('#home').getAttribute('href');
-      assert.ok(target&&target.includes('generations/'));
+      assert.equal(target,simulated?'./svu_daily.html':'./index.html');
       await page.locator('#home').click();
+      await page.waitForSelector('#chart svg');
       await page.locator('[data-i18n="laborLink"]').waitFor({state:'visible'});
+      assert.equal(await page.locator('html').getAttribute('lang'),'zh-CN');
       await page.locator('[data-i18n="laborLink"]').click();
-      await page.locator('#dataset').waitFor({state:'visible'});
+      await page.locator('#country-comparison svg').waitFor({state:'visible'});
       for(const module of ['currency','energy','monetary_hedge','equity_index']){
         await page.locator('#nav-'+module).click();
         await page.locator('#laborLink').waitFor({state:'visible'});
         await page.locator('#laborLink').click();
-        await page.locator('#dataset').waitFor({state:'visible'});
+        await page.locator('#country-comparison svg').waitFor({state:'visible'});
       }
-      await page.goto(pathToFileURL(path.resolve('reports/index.html')).href);
+      await page.goto(pathToFileURL(path.resolve(path.dirname(file),target)).href);
       await page.locator('[data-i18n="laborLink"]').waitFor({state:'visible'});
       await page.locator('[data-i18n="laborLink"]').click();
-      await page.locator('#dataset').waitFor({state:'visible'});
+      await page.locator('#country-comparison svg').waitFor({state:'visible'});
+      if(width<=800)await page.click('#toggleControls');
+      assert.equal(await page.locator('#dataset').isVisible(),true);
+      await page.addInitScript(()=>Object.defineProperty(window,'localStorage',{
+        get(){throw new DOMException('Storage disabled','SecurityError')}
+      }));
+      await page.reload();
+      assert.equal(await page.locator('html').getAttribute('lang'),'en');
+      // Independent labour downloads must work before the first market publication.
+      await page.evaluate(()=>{
+        DATA.benchmarks={available:false};
+        for(const group of DATA.ilo.series)for(const row of group.rows)row.conversion=null;
+        render();
+      });
+      assert.equal(await page.locator('#comparison-basis').inputValue(),'raw');
+      assert.equal(await page.locator('#comparison-basis option').count(),1);
+      assert.equal(await page.locator('#country-comparison svg path[data-country]').count(),2);
+      assert.match(await page.locator('#missing-basket').textContent(),/No usable published/);
+      assert.ok(await page.locator('[data-series="svu"]').isDisabled());
+      await page.click('#language');
+      assert.match(await page.locator('#missing-basket').textContent(),/暂无可用/);
+      assert.equal(await page.locator('#annual-title').textContent(),'各国劳动与收入');
       assert.deepEqual(errors,[]);
       await page.close();
     }
