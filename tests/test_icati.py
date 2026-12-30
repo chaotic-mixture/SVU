@@ -29,3 +29,39 @@ def test_dynamic_index_is_named_icati_not_svu():
     assert icati.iloc[0] == 100.0
     relative = relative_to_icati(panel, icati)
     assert set(relative.columns) == {"A", "B"}
+
+
+def test_relative_to_icati_avoids_intermediate_overflow():
+    import numpy as np
+
+    # A has a return of 10**350 (not individually representable). Its
+    # equal-weight ICATI-relative curve is representable: 100 * 10**175.
+    panel = pd.DataFrame({"A": [1e-250, 1e100], "B": [1., 1.]})
+    index = calculate_icati(panel, {"A": 0.5, "B": 0.5})
+    relative = relative_to_icati(panel, index)
+    assert np.isfinite(relative.to_numpy()).all()
+    assert (relative.iloc[0] == 100.).all()
+    np.testing.assert_allclose(relative.iloc[1], [1e177, 1e-173], rtol=1e-12, atol=0.)
+
+
+def test_relative_to_icati_rejects_unrepresentable_final_values():
+    import pytest
+
+    for prices in ([1e-250, 1e100], [1e100, 1e-250]):
+        panel = pd.DataFrame({"A": prices, "B": [1., 1.]})
+        index = calculate_icati(panel, {"A": 0., "B": 1.})
+        with pytest.raises(ValueError, match="finite positive numeric range"):
+            relative_to_icati(panel, index)
+
+
+def test_relative_to_icati_preserves_normal_range_and_base():
+    import numpy as np
+
+    panel = sample_panel()
+    index = calculate_icati(panel, {"A": 0.25, "B": 0.75}, base=73.)
+    relative = relative_to_icati(panel, index, base=37.)
+    expected = (panel / panel.iloc[0] * 37.).div(index / index.iloc[0], axis=0)
+    np.testing.assert_allclose(relative, expected, rtol=1e-14, atol=0.)
+    assert (relative.iloc[0] == 37.).all()
+    assert relative.index.equals(panel.index)
+    assert relative.columns.equals(panel.columns)
