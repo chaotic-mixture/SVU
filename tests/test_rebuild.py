@@ -2,6 +2,7 @@ import json
 import sqlite3
 
 import pandas as pd
+import pytest
 import yaml
 
 from scripts import load_public_database as loader
@@ -62,7 +63,8 @@ def test_v04_changes_only_retired_bgn_membership():
     assert new['basket_revision']['calculation'] == 'independent_full_history_recalculation_not_spliced'
 
 
-def test_synthetic_database_to_all_research_outputs(tmp_path, monkeypatch):
+@pytest.mark.parametrize('refresh_case', ['preview_and_recovery', 'lbma_403'])
+def test_synthetic_database_to_all_research_outputs(tmp_path, monkeypatch, refresh_case):
     from scripts import create_unique_views, create_entity_dedup_layer
     from validation import build_daily_dashboard, build_domain_dashboard, build_v03_snapshot
     cfg = yaml.safe_load((rebuild.ROOT / 'config/svu_v04_candidate.yaml').read_text(encoding='utf-8'))
@@ -98,7 +100,10 @@ def test_synthetic_database_to_all_research_outputs(tmp_path, monkeypatch):
     assert snapshot['status'] == 'diagnostic_only'
     for domain in refresh.DOMAIN_KEYS:
         assert (output / f'domains/{domain}.html').is_file()
-    check_partial_refresh(tmp_path, output, monkeypatch)
+    if refresh_case == 'lbma_403':
+        check_lbma_denials(tmp_path, output, monkeypatch)
+    else:
+        check_partial_refresh(tmp_path, output, monkeypatch)
 
 
 def check_partial_refresh(root, output, monkeypatch):
@@ -159,3 +164,76 @@ def check_partial_refresh(root, output, monkeypatch):
     assert (reports / 'current.json').read_bytes() != pointer
     assert not (reports / 'preview.html').exists()
     assert (output / 'svu_daily.html').read_bytes() == published
+
+
+def check_lbma_denials(root, output, monkeypatch):
+    """Simulate both LBMA denials alongside one successful daily observation."""
+    from collections import Counter
+    from validation.report_html import read_payload
+
+    reports = root / 'reports'
+    pointer = (reports / 'current.json').read_bytes()
+    published = (output / 'svu_daily.html').read_bytes()
+    original = read_payload(published.decode('utf-8'))
+    domain_files = {domain: (output / f'domains/{domain}.html').read_bytes()
+                    for domain in refresh.DOMAIN_KEYS}
+    symbols = {
+        'EURUSD': 'FRED:SYNTHETIC_FX',
+        'GOLD_LBMA_PM_USD_OZ': 'https://prices.lbma.org.uk/json/gold_pm.json',
+        'SILVER_LBMA_USD_OZ': 'https://prices.lbma.org.uk/json/silver.json',
+    }
+    db = root / 'svu.db'
+    with sqlite3.connect(db) as con:
+        # All prices are artificial; only these three registered sources are tested.
+        con.execute("update research_assets set source='SIMULATED_OFFLINE'")
+        for symbol, source in symbols.items():
+            con.execute('update research_assets set source=? where symbol=?', (source, symbol))
+        before = con.execute('select count(*) from research_price_observations').fetchone()[0]
+    monkeypatch.setattr(refresh, 'RAW', root / 'raw')
+    urls = Counter()
+    fred = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=SYNTHETIC_FX'
+
+    def get(url, timeout):
+        urls[url] += 1
+        response = refresh.requests.Response()
+        response.url = url
+        if url == fred:
+            response.status_code = 200
+            response._content = b'DATE,SYNTHETIC_FX\n2024-01-09,2.1\n'
+        elif url in {symbols['GOLD_LBMA_PM_USD_OZ'], symbols['SILVER_LBMA_USD_OZ']}:
+            response.status_code = 403
+            response._content = b'SIMULATED access denial'
+        else:
+            pytest.fail(f'unexpected request: {url}')
+        return response
+
+    monkeypatch.setattr(refresh.requests, 'get', get)
+    monkeypatch.setattr(refresh, 'rebuild_outputs', lambda: pytest.fail('incomplete refresh must not publish'))
+    monkeypatch.setattr('scripts.refresh_labor.rebuild_benchmarks',
+                        lambda root: pytest.fail('unpublished prices must not reprice earnings'))
+    assert refresh.run_refresh(sqlite3.connect(db), labor_status=0) == 1
+    assert urls == Counter([fred, symbols['GOLD_LBMA_PM_USD_OZ'], symbols['SILVER_LBMA_USD_OZ']])
+    with sqlite3.connect(db) as con:
+        assert con.execute('select count(*) from research_price_observations').fetchone()[0] == before + 1
+        assert con.execute('select symbol, observed_at, value from research_price_observations '
+                           'where dataset_id=?', (refresh.LIVE,)).fetchall() == [('EURUSD', '2024-01-09', 2.1)]
+    assert len(list((root / 'raw').glob('*.csv'))) == 1
+    assert not list((root / 'raw').glob('LBMA_*'))
+    outcome = json.loads((reports / 'daily_refresh_latest.json').read_text(encoding='utf-8'))
+    assert outcome['status'] == 'partial_failed' and outcome['publication'] == 'retained'
+    assert outcome['records_inserted'] == 1 and outcome['assets_checked'] == 3
+    assert set(outcome['failed_symbols']) == {'GOLD_LBMA_PM_USD_OZ', 'SILVER_LBMA_USD_OZ'}
+    assert outcome['published_end'] == '2024-01-08'
+    assert outcome['preview'] == {'complete_end': '2024-01-08', 'latest': '2024-01-09'}
+    assert outcome['labor_status'] == 'ok'
+    assert (reports / 'current.json').read_bytes() == pointer
+    assert (output / 'svu_daily.html').read_bytes() == published
+    assert all((output / f'domains/{key}.html').read_bytes() == value
+               for key, value in domain_files.items())
+    stable = read_payload((reports / 'index.html').read_text(encoding='utf-8'))
+    stable.pop('refresh')
+    assert stable == original
+    preview = read_payload((reports / 'preview.html').read_text(encoding='utf-8'))
+    assert preview['preview'] is True and len(preview['official_assets']) == 37
+    assert preview['prices']['EURUSD'][-1] == 2.1
+    assert all(preview['prices'][symbol][-1] is None for symbol in outcome['failed_symbols'])
