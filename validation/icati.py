@@ -19,6 +19,15 @@ def relative_to_icati(panel: pd.DataFrame, icati: pd.Series, base: float = 100.0
     validate_panel(panel, base)
     if not panel.index.equals(icati.index) or not np.isfinite(icati).all() or (icati <= 0).any():
         raise ValueError("ICATI must be finite, positive and aligned with the panel")
-    normalized = panel / panel.iloc[0] * base
-    trend = icati / icati.iloc[0]
-    return normalized.div(trend, axis=0)
+    # Subtract the denominator's log return before exponentiating. A finite
+    # Asset/ICATI ratio may otherwise overflow in either intermediate ratio.
+    log_prices = np.log(panel.to_numpy(dtype=float))
+    log_index = np.log(icati.to_numpy(dtype=float))
+    log_relative = ((log_prices - log_prices[0])
+                    - (log_index - log_index[0])[:, None] + np.log(base))
+    with np.errstate(over="ignore", under="ignore"):
+        values = np.exp(log_relative)
+    if not np.isfinite(values).all() or (values <= 0).any():
+        raise ValueError("relative ICATI values exceed finite positive numeric range")
+    values[0] = base
+    return pd.DataFrame(values, index=panel.index, columns=panel.columns)
