@@ -60,3 +60,19 @@ def test_unequal_category_sizes_after_incomplete_window_start():
     for column, final in expected.items():
         assert math.isclose(display[column].iloc[0], 100, rel_tol=1e-12)
         assert math.isclose(display[column].iloc[-1], final, rel_tol=1e-12)
+
+
+def test_common_quote_shock_changes_only_the_external_usd_reference():
+    import pandas as pd
+
+    panel = _panel().assign(C=[3, 2, 1, 4, 2, 6, 9, 5, 1, 8])
+    groups = {"pair": ["A", "B"], "solo": ["C"]}
+    scale = pd.Series([2, 4, 1, 2, 8, 4, 2, 1, 8, 2], index=panel.index)
+    base = rebase_display(panel, groups)
+    shocked = rebase_display(panel.mul(scale, axis=0), groups)
+
+    # Both baskets and every asset acquire the same date-specific factor.
+    # USD is outside the basket: its numerator stays fixed, not rescaled.
+    expected = base.copy()
+    expected["USD"] *= scale.iloc[0] / scale
+    pd.testing.assert_frame_equal(shocked, expected, check_exact=False, rtol=1e-12, atol=1e-12)
