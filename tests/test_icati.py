@@ -65,3 +65,33 @@ def test_relative_to_icati_preserves_normal_range_and_base():
     assert (relative.iloc[0] == 37.).all()
     assert relative.index.equals(panel.index)
     assert relative.columns.equals(panel.columns)
+
+
+def test_relative_to_icati_maximum_float_neighbor():
+    import math
+    import sys
+
+    import pytest
+
+    base = sys.float_info.max
+    index = pd.Series([1., 1.])
+    flat = pd.DataFrame({"A": [1., 1.]})
+    assert relative_to_icati(flat, index, base).iloc[1, 0] == base
+    rising = pd.DataFrame({"A": [1., math.nextafter(1., math.inf)]})
+    with pytest.raises(ValueError, match="finite positive numeric range"):
+        relative_to_icati(rising, index, base)
+
+
+def test_relative_to_icati_smallest_subnormal_neighbors():
+    import math
+
+    import pytest
+
+    base = math.ulp(0.)
+    index = pd.Series([1., 1.])
+    # Tie at half the smallest positive float rounds to even (zero).
+    for ratio in (math.nextafter(.5, 0.), .5):
+        with pytest.raises(ValueError, match="finite positive numeric range"):
+            relative_to_icati(pd.DataFrame({"A": [1., ratio]}), index, base)
+    above = pd.DataFrame({"A": [1., math.nextafter(.5, 1.)]})
+    assert relative_to_icati(above, index, base).iloc[1, 0] == base
