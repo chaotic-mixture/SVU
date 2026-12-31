@@ -114,3 +114,36 @@ def test_atomic_report_write_preserves_prior_file_on_error(tmp_path, monkeypatch
         atomic_text(path, 'new')
     assert path.read_text() == 'old'
     assert list(tmp_path.iterdir()) == [path]
+
+
+def test_benchmark_failure_keeps_new_market_generation(tmp_path, monkeypatch):
+    from scripts import daily_official_refresh as daily
+    from scripts import refresh_labor as labor
+
+    init_db(tmp_path)
+    reports = tmp_path / 'reports'
+    monkeypatch.setattr(daily, 'ROOT', tmp_path)
+    publish(tmp_path, builders())
+    previous = current_directory(reports)
+    views = publish(tmp_path, builders())
+    current = current_directory(reports)
+    assert current != previous
+    pointer = (reports / 'current.json').read_bytes()
+
+    def fail_benchmark(root):
+        assert root == tmp_path
+        raise OSError('synthetic benchmark failure')
+
+    monkeypatch.setattr(labor, 'rebuild_benchmarks', fail_benchmark)
+    result = {'status': 'ok', 'details': [], 'domain_views': views,
+              'run_date': '2024-01-01', 'records_inserted': 0}
+    assert daily.finish_refresh(result, labor_status=0) == 1
+    outcome = json.loads((reports / 'daily_refresh_latest.json').read_text(encoding='utf8'))
+    assert outcome['status'] == 'partial_failed'
+    assert outcome['labor_status'] == 'benchmark_failed'
+    assert outcome['labor_error'] == 'synthetic benchmark failure'
+    assert outcome['publication'] == 'published'
+    assert (reports / 'current.json').read_bytes() == pointer
+    assert current_directory(reports) == current
+    assert (current / 'svu_daily.html').read_text() == 'complete'
+    assert not (current / 'failed.json').exists()
