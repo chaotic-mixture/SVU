@@ -1,5 +1,7 @@
 """SVU/ICATI 命名分离：固定标准单位与动态共同趋势指数。"""
 from __future__ import annotations
+from fractions import Fraction
+
 import numpy as np
 import pandas as pd
 from validation.baseline import calculate_index, validate_panel
@@ -27,6 +29,21 @@ def relative_to_icati(panel: pd.DataFrame, icati: pd.Series, base: float = 100.0
                     - (log_index - log_index[0])[:, None] + np.log(base))
     with np.errstate(over="ignore", under="ignore"):
         values = np.exp(log_relative)
+    # Logarithms can collapse adjacent floats at the overflow and subnormal
+    # boundaries. Round the exact binary64 input ratio once for those cells;
+    # keep the ordinary range vectorized. The margins include both edges.
+    edge = (log_relative > 709.) | (log_relative < -708.)
+    if edge.any():
+        prices = panel.to_numpy(dtype=float)
+        levels = icati.to_numpy(dtype=float)
+        scale = Fraction(float(base)) * Fraction(float(levels[0]))
+        for i, j in zip(*np.nonzero(edge)):
+            exact = (scale * Fraction(float(prices[i, j]))
+                     / Fraction(float(prices[0, j])) / Fraction(float(levels[i])))
+            try:
+                values[i, j] = float(exact)
+            except OverflowError as exc:
+                raise ValueError("relative ICATI values exceed finite positive numeric range") from exc
     if not np.isfinite(values).all() or (values <= 0).any():
         raise ValueError("relative ICATI values exceed finite positive numeric range")
     values[0] = base
