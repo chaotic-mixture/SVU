@@ -76,3 +76,20 @@ def test_common_quote_shock_changes_only_the_external_usd_reference():
     expected = base.copy()
     expected["USD"] *= scale.iloc[0] / scale
     pd.testing.assert_frame_equal(shocked, expected, check_exact=False, rtol=1e-12, atol=1e-12)
+
+
+def test_nested_window_preserves_relative_paths_across_missing_dates():
+    import pandas as pd
+
+    panel = _panel().assign(C=[3, 2, 1, None, 2, 6, None, 5, 1, 8])
+    groups = {"pair": ["A", "B"], "solo": ["C"]}
+    full = rebase_display(panel.dropna(), groups)
+    window = slice_panel(panel, "2020-01-04", "2020-01-09")
+    assert window.index.equals(panel.index[[4, 5, 7, 8]])
+
+    # Fixed basket: changing the origin rescales each displayed series
+    # by a constant, even when the requested start is incomplete.
+    overlap = full.loc[window.index]
+    expected = overlap.div(overlap.iloc[0], axis="columns") * 100
+    actual = rebase_display(window, groups)
+    pd.testing.assert_frame_equal(actual, expected, check_exact=False, rtol=1e-12, atol=1e-12)
