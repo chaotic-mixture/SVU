@@ -35,3 +35,28 @@ def test_later_window_is_not_the_full_sample_path():
     later = rebase_display(slice_panel(panel, "2020-01-06", "2020-01-10"), groups)
     assert abs(later["A"].iloc[0] - 100.0) < 1e-9
     assert abs(full.loc["2020-01-06", "A"] - 100.0) > 1.0
+
+
+def test_unequal_category_sizes_after_incomplete_window_start():
+    import math
+
+    import pandas as pd
+
+    panel = pd.DataFrame(
+        {"A": [9, 2, 2], "B": [None, 3, 3], "C": [64, 1, 64]},
+        index=pd.date_range("2020-01-01", periods=3),
+    )
+    window = slice_panel(panel, "2020-01-01", "2020-01-03")
+    assert window.index.equals(panel.index[1:])
+    display = rebase_display(window, {"pair": ["A", "B"], "solo": ["C"]})
+
+    # Only C changes. Its category weight is 1/2, entity weight 1/3.
+    # Thus the denominator grows by sqrt(64) = 8, the equal basket by 4.
+    expected = {
+        "SVU": 100, "ICATI-CB": 100, "ICATI-EW": 50, "USD": 12.5,
+        "A": 12.5, "B": 12.5, "C": 800,
+        "pair baseline": 12.5, "solo baseline": 800,
+    }
+    for column, final in expected.items():
+        assert math.isclose(display[column].iloc[0], 100, rel_tol=1e-12)
+        assert math.isclose(display[column].iloc[-1], final, rel_tol=1e-12)
