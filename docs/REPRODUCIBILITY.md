@@ -54,6 +54,25 @@ The output directory must not already exist. It contains `SVU/`, `SVU-source.zip
 
 Test the exported tree, run its demo, and initialize a new Git repository only inside that clean tree when preparing an actual publication. Export does not create a remote, push, or reuse the internal repository's history. Any external release checklist must be updated to this exact file list and rerun before publication.
 
+### Which date belongs in a market note?
+
+Start with `reports/current.json`. Match its generation and complete status to the corresponding `generations/<generation>/generation.json` under `reports/`. Read the common cutoff from that generation's dashboard payload. If the pointer changes while reading, retry. If the files disagree, do not claim an updated published cutoff.
+
+Use `daily_refresh_latest.json` for diagnostics, not as the publication pointer. Check its generation against the pointer before attributing a published date to that run.
+
+| Refresh evidence | What a reader can conclude |
+| --- | --- |
+| `publication: retained` with new rows | Local storage changed. No new market generation was committed by this refresh. |
+| `publication: entry_failed` | The pointer may already have advanced. Inspect it before reporting a rollback or relying on the homepage. |
+| `publication: published` with `status: partial_failed` | Check `labor_status`. Labour or benchmark failure can change the overall status after market publication. |
+| `preview.complete_end` and `preview.latest` | The first is the unpublished common cutoff; the second is the latest individual observation. Neither replaces the published cutoff. |
+
+For example, the [December 25 refresh](#current-source-access-limitations-2026-12-25) has three distinct dates: September 18 (published), September 28 (preview common) and December 24 (individual series). The 2,978 inserted observations do not imply a new published date.
+
+For periodic reviews, compare the basket version, observation dates and values, not just the generation ID. A rebuild can repeat identical data, and revisions can leave the final date unchanged. The latest diagnostics file is replaced on each run. Without retained evidence of intervening partial refreshes, describe only the net change you can verify.
+
+Implementation: [refresh outcomes](../scripts/daily_official_refresh.py) and [publication order](../scripts/publication.py).
+
 ## Naming and limits
 
 SVU is fixed at 100. ICATI and Domain ICATI are dynamic indices. `domain_svu` and `computed_domain_svu` in existing JSON remain compatibility aliases; they do not introduce another value unit. Historical experiment runners and optional Web APIs are outside this release.
