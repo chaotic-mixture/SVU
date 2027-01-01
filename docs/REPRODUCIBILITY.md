@@ -12,6 +12,20 @@ python -m scripts.demo --output reports/demo
 
 The example writes JSON and an HTML table from the explicitly synthetic fixture. It is an executable calculation example, not market evidence. The full tests include temporary SQLite and mocked network responses. A historical database test is skipped when private data is absent.
 
+### What does a baseline source count measure?
+
+In [build_price_panel](../validation/baseline.py), `source_counts` counts valid input rows for symbols that meet the minimum number of distinct observation days. It includes dates later dropped from the common panel. Missing source labels count as `UNKNOWN`; an absent source column yields an empty mapping.
+
+The [synthetic baseline test](../tests/test_baseline.py) shows why three totals differ:
+
+| Question | Count | Why |
+| --- | ---: | --- |
+| How many rows pass the symbol and validity filters? | 16 | The short series and the zero price are excluded. |
+| How many rows contribute on common dates? | 15 | B lacks the first day, so A's observation that day drops out. |
+| How many prices enter the aligned panel? | 14 | Two A observations on day two average to one price; seven dates remain for two symbols. |
+
+Only the first total comes from summing source counts. For the second, restrict the filtered input rows to the panel's symbols and normalized dates before counting. For the third, multiply `n_assets` by `n_periods`. None of these counts establishes source independence, redistribution rights or an official publication cutoff.
+
 ## Official data reconstruction
 
 ```text
