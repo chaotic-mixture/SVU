@@ -49,3 +49,26 @@ def test_weight_models_are_normalized():
         assert set(weights) == set(panel.columns)
         assert np.isclose(sum(weights.values()), 1.0)
         assert all(value >= 0 for value in weights.values())
+
+
+def test_source_counts_describe_eligible_input_rows_not_aligned_cells():
+    prices = sample_prices()
+    # C fails the minimum. B lacks day one, so A's first row is not in the panel.
+    prices = prices.drop(index=[8, 16, 17, 18, 19]).copy()
+    prices.loc[0, "source"] = "UNPAIRED"
+    prices.loc[1, "source"] = None
+    prices.loc[prices.symbol == "C", "source"] = "EXCLUDED"
+    duplicate = prices.loc[[1]].assign(source="SECOND", price=1.03)
+    invalid = prices.loc[[2]].assign(source="INVALID", price=0)
+    rows = pd.concat([prices, duplicate, invalid], ignore_index=True)
+
+    panel, meta = build_price_panel(rows, min_observations=5)
+
+    assert meta["assets"] == ["A", "B"]
+    assert panel.shape == (7, 2)
+    assert prices.loc[0, "timestamp"] not in panel.index
+    assert np.isclose(panel.loc[prices.loc[1, "timestamp"], "A"], 1.02)
+    # 16 source rows: 14 aligned cells, one extra contributor and one unpaired row.
+    assert meta["source_counts"] == {
+        "TEST": 13, "UNKNOWN": 1, "SECOND": 1, "UNPAIRED": 1
+    }
