@@ -2,6 +2,20 @@
 
 ## Offline example
 
+### Verify the packaged example without Python
+
+For [v0.1-preview.1](https://github.com/chaotic-mixture/SVU/releases/tag/v0.1-preview.1), choose `SVU-offline-v0.1-preview.1.zip` and its companion `.sha256` under Assets. The automatic source archives contain different bytes. From the download directory, run **one** command:
+
+- Windows PowerShell: `Get-FileHash -Algorithm SHA256 .\SVU-offline-v0.1-preview.1.zip`
+- macOS: `shasum -a 256 SVU-offline-v0.1-preview.1.zip`
+- Linux: `sha256sum SVU-offline-v0.1-preview.1.zip`
+
+Compare all 64 hexadecimal characters with the companion file, ignoring letter case. If they differ, stop and check the filename and release. A match checks archive integrity, not the underlying model or market data.
+
+Extract the entire directory and open `index.html` in a desktop browser. In the six-day example, B ends at 2.06 versus 2.00 initially, yet its relative level is 99.04. This is a positive price change and a lag behind the trend. The separate 800-day simulation is not a continuation of these six observations. Neither view is the unpublished market refresh.
+
+### Recompute the six-day example from source
+
 Use Python 3.11 or 3.12 from the repository root:
 
 ```text
