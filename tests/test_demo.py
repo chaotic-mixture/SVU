@@ -36,3 +36,29 @@ def test_offline_gallery_is_self_contained_and_explicitly_simulated(tmp_path):
     assert labor['series']['CES0500000003'][-1]['conversion']['svu'] > 0
     assert all(r['conversion'] is None for g in labor['ilo']['series']
                if g['country'] == 'HKG' for r in g['rows'])
+
+
+def test_demo_exports_match_independent_two_asset_calculation(tmp_path):
+    import csv
+    from decimal import Decimal
+    from pathlib import Path
+
+    fixture = Path(__file__).parent / "fixtures" / "synthetic_panel.csv"
+    with fixture.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) == 6
+    build(tmp_path)
+    data = json.loads((tmp_path / "demo.json").read_text(encoding="utf-8"))
+    relative = data["domain"]["relative"]
+    assert len(data["icati"]) == len(relative["A"]) == len(relative["B"]) == len(rows)
+
+    # Check the serialized values without reusing the production index helpers.
+    for i, row in enumerate(rows):
+        a, b = (Decimal(row[key]) / Decimal(rows[0][key]) for key in ("A", "B"))
+        trend = (a * b).sqrt()
+        assert abs(data["icati"][i] - float(100 * trend)) < 1e-10
+        for key, growth in (("A", a), ("B", b)):
+            # The domain view rounds relative levels to eight decimal places.
+            assert abs(relative[key][i] - float(100 * growth / trend)) < 5.01e-9
+
+    assert [f"{relative[k][-1]:.2f}" for k in ("A", "B")] == ["100.97", "99.04"]
