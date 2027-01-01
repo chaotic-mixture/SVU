@@ -55,9 +55,12 @@ function showBasketRevision() {
   const note = document.getElementById('basketRevision');
   note.hidden = !revision?.id;
   if (!revision?.id) return;
-  note.textContent = revision.id + (language === 'en'
-    ? ' · Actual observations only · No live quotes'
-    : ' · 仅使用真实报价 · 非实时行情');
+  const simulated = DATA.source_kind === 'SIMULATED';
+  const label = language === 'en'
+    ? (simulated ? 'Simulated observations only' : 'Actual observations only')
+    : (simulated ? '仅使用模拟数据' : '仅使用真实报价');
+  note.textContent = revision.id + ' · ' + label
+    + (language === 'en' ? ' · No live quotes' : ' · 非实时行情');
   const removed = revision.removed_members || [];
   note.title = (language === 'en' ? 'Independently recalculated history' : '独立重算历史数据')
     + (removed.length ? (language === 'en' ? ' · Removed ' : ' · 已移除 ') + removed.join(', ') : '');
