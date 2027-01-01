@@ -2,6 +2,20 @@
 
 [简体中文](README.zh-CN.md) | English
 
+**Both assets rose. Which one fell behind their common trend?**
+
+[Six days of simulated prices](tests/fixtures/synthetic_panel.csv). Each block represents about 0.25 percentage points of cumulative growth.
+
+| Day 6 · simulated | Change since day 1 | Relative level |
+| :-- | :-- | --: |
+| Asset A | `████████████████████` +5.00% | 100.97 |
+| Equal-weight trend | `████████████████` +4.00% | 100.00 |
+| Asset B | `████████████` +3.00% | 99.04 |
+
+B rose from 2.00 to 2.06 but lagged the common trend. Its relative level is a ratio: 100 × 1.03 ÷ √(1.05 × 1.03) ≈ 99.04. Below 100 does not mean the price fell.
+
+[Check preview availability](https://github.com/chaotic-mixture/SVU/releases) · [How it works](docs/SVU_ICATI_SPEC.md)
+
 Research code for calculating cross-asset common trends and relative deviations from traceable prices. The public version is **diagnostic-v0.1-candidate**, a research candidate rather than a production index, forecasting system, or investment tool.
 
 | Name | Definition |
