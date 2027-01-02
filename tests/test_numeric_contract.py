@@ -35,3 +35,14 @@ def test_robustness_marks_undefined_cases():
 def test_category_membership_is_a_partition():
     with pytest.raises(ValueError, match="exactly one"):
         category_balanced_weights({"x": ["A"], "y": ["A", "B"]}, ["A", "B"])
+
+
+def test_index_binds_unequal_weights_to_assets_across_units_and_column_order():
+    # Equal weights cannot expose a positional swap. Fourth powers give an
+    # exact reference without calling any logarithmic index helpers.
+    panel = pd.DataFrame({"A": [1., 16., 1.], "B": [1., 1., 16.]})
+    weights = {"A": 0.75, "B": 0.25}
+    expected = [100., 800., 200.]
+    for prices in (panel, panel[["B", "A"]], panel * {"A": 100., "B": 0.001}):
+        np.testing.assert_allclose(calculate_index(prices, weights), expected,
+                                   rtol=1e-12, atol=0)
