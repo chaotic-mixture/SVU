@@ -32,6 +32,24 @@ The example writes JSON and an HTML table from the explicitly synthetic fixture.
 
 On day 2 both prices rise 1%, so both relative readings stay at 100. On day 6 the trend rounds to 104.00, but an arithmetic average also gives 104.00. Use day 3 to distinguish them: the arithmetic average gives 101.250000 instead of 101.247222. Use unrounded data throughout. As a second check, the two relative readings (100a/√(ab) and 100b/√(ab)) multiply to 10,000 up to floating-point error. Their **sum** need not be 200. This check is specific to the two-asset example, not a rule for the live basket.
 
+### Can a column swap pass the equal-weight example?
+
+Yes. Use the [unequal-weight test](../tests/test_numeric_contract.py) as a second check.
+These synthetic weights exercise the index function, not the published basket policy.
+
+| Observation | A (75%) | B (25%) | First observation = 100 | Second observation = 100 |
+|---|---:|---:|---:|---:|
+| First | 1 | 1 | 100 | 12.5 |
+| Second | 16 | 1 | 800 | 100 |
+| Third | 1 | 16 | 200 | 25 |
+
+Since 16 is 2 to the fourth power, the two multipliers are 8 and 2.
+Reordering columns with their labels intact must preserve the first-base series.
+If 800 and 200 trade places, check whether weights followed column position
+instead of asset names. To check a different reference date by hand, multiply
+every level by 100/800. The last column is this manual cross-check, not an
+additional test assertion. The second-to-third ratio stays 1/4 in both columns.
+
 ### What does a baseline source count measure?
 
 In [build_price_panel](../validation/baseline.py), `source_counts` counts valid input rows for symbols that meet the minimum number of distinct observation days. It includes dates later dropped from the common panel. Missing source labels count as `UNKNOWN`; an absent source column yields an empty mapping.
