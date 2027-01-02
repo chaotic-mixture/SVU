@@ -26,6 +26,12 @@ python -m scripts.demo --output reports/demo
 
 The example writes JSON and an HTML table from the explicitly synthetic fixture. It is an executable calculation example, not market evidence. The full tests include temporary SQLite and mocked network responses. A historical database test is skipped when private data is absent.
 
+**Check the arithmetic before rounding.** In [this fixture](../tests/fixtures/synthetic_panel.csv), let a and b be each price divided by its own first price. The two equally weighted series have no gaps. The six values in `reports/demo/demo.json` under `icati` should match 100 × √(ab), approximately:
+
+`100.000000, 101.000000, 101.247222, 102.498780, 102.742396, 103.995192`
+
+On day 2 both prices rise 1%, so both relative readings stay at 100. On day 6 the trend rounds to 104.00, but an arithmetic average also gives 104.00. Use day 3 to distinguish them: the arithmetic average gives 101.250000 instead of 101.247222. Use unrounded data throughout. As a second check, the two relative readings (100a/√(ab) and 100b/√(ab)) multiply to 10,000 up to floating-point error. Their **sum** need not be 200. This check is specific to the two-asset example, not a rule for the live basket.
+
 ### What does a baseline source count measure?
 
 In [build_price_panel](../validation/baseline.py), `source_counts` counts valid input rows for symbols that meet the minimum number of distinct observation days. It includes dates later dropped from the common panel. Missing source labels count as `UNKNOWN`; an absent source column yields an empty mapping.
